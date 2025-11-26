@@ -1,0 +1,43 @@
+[mysqld]
+# 基础配置
+user = mysql
+port = 3306
+bind-address = 0.0.0.0
+character-set-server = utf8mb4
+collation-server = utf8mb4_unicode_ci
+
+# 服务器ID，必须唯一
+server-id = {{ server_id }}
+
+# 二进制日志配置
+log-bin = mysql-bin
+binlog-format = ROW
+max_binlog_size = 100M
+expire_logs_days = 7
+
+# 复制配置
+sync_binlog = 1
+innodb_flush_log_at_trx_commit = 1
+
+# 数据文件配置
+datadir = /var/lib/mysql
+socket = /var/run/mysqld/mysqld.sock
+pid-file = /var/run/mysqld/mysqld.pid
+
+# 日志配置
+log-error = /var/log/mysql/error.log
+slow_query_log = 1
+slow_query_log_file = /var/log/mysql/slow.log
+long_query_time = 1
+
+# 性能优化
+max_connections = 1000
+innodb_buffer_pool_size = 1G
+innodb_log_file_size = 256M
+
+# 互为主从配置
+auto_increment_increment = 2
+auto_increment_offset = 2
+slave_parallel_workers = 4
+slave_preserve_commit_order = 1
+slave_parallel_type = LOGICAL_CLOCK

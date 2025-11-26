@@ -1,0 +1,166 @@
+---
+- name: 部署Keepalived服务
+  hosts: install_middleware_servers
+  become: yes
+  gather_facts: yes
+
+  vars:
+    keepalived_package_dir: "{{ playbook_dir }}/middle_package/keepalived"
+    keepalived_config_dir: /etc/keepalived
+    keepalived_log_dir: /var/log/keepalived
+
+    # 从配置文件读取VIP配置
+    mysql_vip: "10.110.60.198"
+    nginx_vip: "10.110.60.199"
+
+  tasks:
+    - name: 检查是否需要安装keepalived
+      debug:
+        msg: "此节点将安装和配置Keepalived"
+      when: "'keepalived' in appsel"
+
+    - name: 创建keepalived配置目录
+      file:
+        path: "{{ keepalived_config_dir }}"
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+      when: "'keepalived' in appsel"
+
+    - name: 创建keepalived日志目录
+      file:
+        path: "{{ keepalived_log_dir }}"
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+      when: "'keepalived' in appsel"
+
+    - name: 复制keepalived RPM包到目标服务器
+      copy:
+        src: "{{ keepalived_package_dir }}/{{ item }}"
+        dest: "/tmp/{{ item }}"
+        mode: '0644'
+      with_items:
+        - keepalived-2.2.8-4.an8.x86_64.rpm
+        - mariadb-connector-c-3.2.6-1.an8.x86_64.rpm
+        - mariadb-connector-c-config-3.2.6-1.an8.noarch.rpm
+        - net-snmp-agent-libs-5.8-31.0.1.an8.x86_64.rpm
+        - net-snmp-libs-5.8-31.0.1.an8.x86_64.rpm
+      when: "'keepalived' in appsel"
+
+    - name: 安装keepalived及其依赖
+      shell: |
+        rpm -ivh /tmp/net-snmp-libs-5.8-31.0.1.an8.x86_64.rpm --force --nodeps
+        rpm -ivh /tmp/net-snmp-agent-libs-5.8-31.0.1.an8.x86_64.rpm --force --nodeps
+        rpm -ivh /tmp/mariadb-connector-c-config-3.2.6-1.an8.noarch.rpm --force --nodeps
+        rpm -ivh /tmp/mariadb-connector-c-3.2.6-1.an8.x86_64.rpm --force --nodeps
+        rpm -ivh /tmp/keepalived-2.2.8-4.an8.x86_64.rpm --force --nodeps
+      args:
+        warn: false
+      when: "'keepalived' in appsel"
+
+    - name: 为MySQL VIP配置keepalived (主节点1)
+      template:
+        src: "{{ playbook_dir }}/middle_templates/keepalived-mysql.conf.j2"
+        dest: "{{ keepalived_config_dir }}/keepalived.conf"
+        mode: '0644'
+      when: "'keepalived' in appsel and 'mysql-master' in appsel and inventory_hostname == 'server-195'"
+      vars:
+        state: MASTER
+        priority: 100
+        virtual_ipaddress: "{{ mysql_vip }}"
+
+    - name: 为MySQL VIP配置keepalived (主节点2)
+      template:
+        src: "{{ playbook_dir }}/middle_templates/keepalived-mysql.conf.j2"
+        dest: "{{ keepalived_config_dir }}/keepalived.conf"
+        mode: '0644'
+      when: "'keepalived' in appsel and 'mysql-master' in appsel and inventory_hostname == 'server-196'"
+      vars:
+        state: BACKUP
+        priority: 90
+        virtual_ipaddress: "{{ mysql_vip }}"
+
+    - name: 为Nginx VIP配置keepalived (主节点)
+      template:
+        src: "{{ playbook_dir }}/middle_templates/keepalived-nginx.conf.j2"
+        dest: "{{ keepalived_config_dir }}/keepalived.conf"
+        mode: '0644'
+      when: "'keepalived' in appsel and 'nginx' in appsel and inventory_hostname == 'server-194'"
+      vars:
+        state: MASTER
+        priority: 100
+        virtual_ipaddress: "{{ nginx_vip }}"
+
+    - name: 为Nginx VIP配置keepalived (备份节点)
+      template:
+        src: "{{ playbook_dir }}/middle_templates/keepalived-nginx.conf.j2"
+        dest: "{{ keepalived_config_dir }}/keepalived.conf"
+        mode: '0644'
+      when: "'keepalived' in appsel and 'nginx' in appsel and inventory_hostname == 'server-197'"
+      vars:
+        state: BACKUP
+        priority: 90
+        virtual_ipaddress: "{{ nginx_vip }}"
+
+    - name: 复制MySQL检查脚本
+      template:
+        src: "{{ playbook_dir }}/middle_templates/check_mysql.sh"
+        dest: /etc/keepalived/check_mysql.sh
+        mode: '0755'
+      when: "'keepalived' in appsel and 'mysql' in appsel"
+
+    - name: 复制Nginx检查脚本
+      template:
+        src: "{{ playbook_dir }}/middle_templates/check_nginx.sh"
+        dest: /etc/keepalived/check_nginx.sh
+        mode: '0755'
+      when: "'keepalived' in appsel and 'nginx' in appsel"
+
+    - name: 复制通知脚本
+      template:
+        src: "{{ playbook_dir }}/middle_templates/{{ item }}"
+        dest: "/etc/keepalived/{{ item }}"
+        mode: '0755'
+      with_items:
+        - notify_master.sh
+        - notify_backup.sh
+        - notify_fault.sh
+      when: "'keepalived' in appsel"
+
+    - name: 创建keepalived服务文件
+      template:
+        src: "{{ playbook_dir }}/middle_templates/keepalived.service.j2"
+        dest: /usr/lib/systemd/system/keepalived.service
+        mode: '0644'
+      when: "'keepalived' in appsel"
+
+    - name: 重新加载systemd配置
+      systemd:
+        daemon_reload: yes
+      when: "'keepalived' in appsel"
+
+    - name: 启动并启用keepalived服务
+      systemd:
+        name: keepalived
+        state: started
+        enabled: yes
+      when: "'keepalived' in appsel"
+
+    - name: 等待keepalived服务稳定
+      pause:
+        seconds: 5
+      when: "'keepalived' in appsel"
+
+    - name: 检查VIP配置是否成功
+      shell: ip addr show | grep -E "{{ mysql_vip }}|{{ nginx_vip }}"
+      register: vip_check
+      failed_when: false
+      when: "'keepalived' in appsel"
+
+    - name: 显示VIP配置状态
+      debug:
+        msg: "VIP配置成功: {{ vip_check.stdout }}"
+      when: "'keepalived' in appsel and vip_check.rc == 0"

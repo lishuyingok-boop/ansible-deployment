@@ -1,0 +1,30 @@
+---
+- name: 无远程Python环境下的应用部署（仅用raw命令）
+  hosts: install_app_servers
+  vars:
+    app: all  # 默认部署当前主机appsel中的所有应用
+  tasks:
+    # 前置检查：通过raw命令确认目标服务器可连接且有docker
+    - name: 检查目标服务器Docker是否可用（无Python依赖）
+      raw: "docker --version"
+      register: docker_check
+      failed_when: "'Docker version' not in docker_check.stdout"  # 仅当无Docker时失败
+
+    # 解析逗号分隔的appsel（在控制机处理，不依赖远程Python）
+    - name: 解析当前主机的部署应用列表
+      set_fact:
+        deploy_apps: >-
+          {{ (appsel | replace(',', ' ') | split()) if app == 'all' 
+          else ([app] if app in (appsel | replace(',', ' ') | split()) else []) }}
+    
+    - name: 显示当前主机的部署计划
+      debug:
+        msg: "服务器 {{ inventory_hostname }} ({{ ansible_host }}) 将部署：{{ deploy_apps | join(', ') }}"
+      when: deploy_apps | length > 0
+
+    - name: 执行应用部署（无Python依赖）
+      include_tasks: tasks/deploy_app.yml
+      vars:
+        current_app: "{{ item }}"
+      loop: "{{ deploy_apps }}"
+      when: deploy_apps | length > 0

@@ -1,0 +1,14 @@
+version: '3.8'
+services:
+  scopt-node-control:
+    container_name: scopt-node-control
+    image: k8s-t0.tencentcloudcr.com/aits/aits-prod/scopt-node-control:{{ SCOPT_SNC_BUILD_NUMBER }}
+    environment:
+      - TZ=Asia/Shanghai
+      - SW_LOGGING_DIR={{ log_dir | default('/data/logs') }}
+    ports:
+      - "50060:50060"
+    volumes:
+      - {{ log_dir | default('/data/logs') }}:/data/logs
+    command: ["python", "atc_main_rpc.py"]
+    restart: unless-stopped

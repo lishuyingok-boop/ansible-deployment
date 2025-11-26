@@ -1,0 +1,14 @@
+version: '3.8'
+services:
+  micro-ccu-20999:
+    container_name: micro-ccu-20999
+    image: k8s-t0.tencentcloudcr.com/aits/aits-prod/micro-ccu-20999:{{ STAND_MCCU20999_BUILD_NUMBER }}
+    environment:
+      - TZ=Asia/Shanghai
+      - SW_LOGGING_DIR={{ log_dir | default('/data/logs') }}
+    ports:
+      - "8839:8839"
+    volumes:
+      - {{ log_dir | default('/data/logs') }}:/data/logs
+      - /etc/localtime:/etc/localtime
+    restart: unless-stopped

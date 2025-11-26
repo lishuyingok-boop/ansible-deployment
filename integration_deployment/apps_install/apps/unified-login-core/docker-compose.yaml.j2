@@ -1,0 +1,14 @@
+version: '3.8'
+services:
+  unified-login-core:
+    container_name: unified-login-core
+    image: k8s-t0.tencentcloudcr.com/aits/aits-prod/unified-login-core:{{ STAND_ULC_BUILD_NUMBER }}
+    environment:
+      - TZ=Asia/Shanghai
+      - SW_LOGGING_DIR={{ log_dir | default('/data/logs') }}
+    ports:
+      - "8833:8833"
+    volumes:
+      - {{ log_dir | default('/data/logs') }}:/data/logs
+      - /etc/localtime:/etc/localtime
+    restart: unless-stopped

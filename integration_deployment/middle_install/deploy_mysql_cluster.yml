@@ -1,0 +1,200 @@
+---
+- name: 部署MySQL互为主从集群
+  hosts: install_mysql_masters
+  become: yes
+  gather_facts: yes
+
+  vars:
+    mysql_data_dir: /data/apps/mysql
+    mysql_log_dir: /data/apps/mysql/logs
+    mysql_config_dir: /data/apps/mysql/conf
+    mysql_root_pass: "Root@Mysql2025"
+    cluster_user: cluster_user
+    cluster_pass: Cluster@Pass2025
+
+  tasks:
+    - name: 检查是否有mysql相关配置
+      debug:
+        msg: "此节点将部署MySQL"
+      when: "'mysql' in appsel or 'mysql-master' in appsel"
+
+    - name: 创建MySQL数据目录
+      file:
+        path: "{{ mysql_data_dir }}"
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+      when: "'mysql' in appsel or 'mysql-master' in appsel"
+
+    - name: 创建MySQL日志目录
+      file:
+        path: "{{ mysql_log_dir }}"
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+      when: "'mysql' in appsel or 'mysql-master' in appsel"
+
+    - name: 创建MySQL配置目录
+      file:
+        path: "{{ mysql_config_dir }}"
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+      when: "'mysql' in appsel or 'mysql-master' in appsel"
+
+    - name: 为MySQL主节点1创建my.cnf配置
+      template:
+        src: "{{ playbook_dir }}/middle_templates/mysql-master1.cnf.j2"
+        dest: "{{ mysql_config_dir }}/my.cnf"
+        mode: '0644'
+      when: "'mysql-master' in appsel and inventory_hostname == 'server-195'"
+      vars:
+        server_id: 195
+        is_master: true
+
+    - name: 为MySQL主节点2创建my.cnf配置
+      template:
+        src: "{{ playbook_dir }}/middle_templates/mysql-master2.cnf.j2"
+        dest: "{{ mysql_config_dir }}/my.cnf"
+        mode: '0644'
+      when: "'mysql-master' in appsel and inventory_hostname == 'server-196'"
+      vars:
+        server_id: 196
+        is_master: true
+
+    - name: 创建MySQL主节点docker-compose文件
+      template:
+        src: "{{ playbook_dir }}/middle_templates/docker-compose-mysql-master.yml.j2"
+        dest: "{{ mysql_data_dir }}/docker-compose.yml"
+        mode: '0644'
+      when: "'mysql-master' in appsel"
+
+    - name: 将MySQL镜像文件复制到客户端
+      copy:
+        src: "{{ playbook_dir }}/middle_package/k8s-t0.tencentcloudcr.com-k8s-mysql-8.0.36.tar"
+        dest: "/tmp/k8s-t0.tencentcloudcr.com-k8s-mysql-8.0.36.tar"
+        mode: '0644'
+      when: "'mysql' in appsel or 'mysql-master' in appsel"
+
+    - name: 加载MySQL镜像（客户端执行）
+      shell: "docker load -i /tmp/k8s-t0.tencentcloudcr.com-k8s-mysql-8.0.36.tar || echo '镜像已存在或加载失败'"
+      when: "'mysql' in appsel or 'mysql-master' in appsel"
+
+    - name: 启动MySQL容器
+      command:
+        cmd: docker-compose up -d
+        chdir: "{{ mysql_data_dir }}"
+      when: "'mysql' in appsel or 'mysql-master' in appsel"
+
+    - name: 等待MySQL服务启动
+      wait_for:
+        port: 3306
+        delay: 10
+        timeout: 60
+      when: "'mysql' in appsel or 'mysql-master' in appsel"
+
+    - name: 确保MySQL服务完全就绪
+      shell:
+        cmd: |
+          for i in {1..10}; do
+            docker exec mysql mysql -uroot -p'{{ mysql_root_pass }}' -e 'SELECT 1' && break
+            echo "等待MySQL服务就绪..."
+            sleep 5
+          done
+      when: "'mysql' in appsel or 'mysql-master' in appsel"
+      register: mysql_ready
+      retries: 3
+      delay: 5
+      until: mysql_ready.rc == 0
+
+    - name: 为MySQL主节点创建集群用户
+      command:
+        cmd: >
+          docker exec mysql mysql -uroot -p'{{ mysql_root_pass }}' -e 
+          "CREATE USER IF NOT EXISTS '{{ cluster_user }}'@'%' IDENTIFIED WITH mysql_native_password BY '{{ cluster_pass }}'; 
+          GRANT REPLICATION SLAVE ON *.* TO '{{ cluster_user }}'@'%'; 
+          FLUSH PRIVILEGES;"
+      when: "'mysql' in appsel or 'mysql-master' in appsel"
+      register: create_user_result
+      failed_when: create_user_result.rc != 0
+
+    - name: 获取MySQL主节点1状态信息
+      command:
+        cmd: >
+          docker exec mysql mysql -uroot -p'{{ mysql_root_pass }}' -e 
+          "SHOW MASTER STATUS\G"
+      when: "inventory_hostname == 'server-195' and ('mysql' in appsel or 'mysql-master' in appsel)"
+      register: master1_status
+      changed_when: false
+
+    - name: 提取主节点1 binlog信息
+      set_fact:
+        master1_log_file: "{{ master1_status.stdout | regex_search('File: (.*)', '\\1') | first }}"
+        master1_log_pos: "{{ master1_status.stdout | regex_search('Position: (\\d+)', '\\1') | first }}"
+        master1_host: "{{ hostvars['server-195']['ansible_host'] }}"
+      when: "inventory_hostname == 'server-195' and ('mysql' in appsel or 'mysql-master' in appsel)"
+
+    - name: 获取MySQL主节点2状态信息
+      command:
+        cmd: >
+          docker exec mysql mysql -uroot -p'{{ mysql_root_pass }}' -e 
+          "SHOW MASTER STATUS\G"
+      when: "inventory_hostname == 'server-196' and ('mysql' in appsel or 'mysql-master' in appsel)"
+      register: master2_status
+      changed_when: false
+
+    - name: 提取主节点2 binlog信息
+      set_fact:
+        master2_log_file: "{{ master2_status.stdout | regex_search('File: (.*)', '\\1') | first }}"
+        master2_log_pos: "{{ master2_status.stdout | regex_search('Position: (\\d+)', '\\1') | first }}"
+        master2_host: "{{ hostvars['server-196']['ansible_host'] }}"
+      when: "inventory_hostname == 'server-196' and ('mysql' in appsel or 'mysql-master' in appsel)"
+
+    # 主节点2配置复制到主节点1
+    - name: 在主节点2上配置复制到主节点1
+      command:
+        cmd: >
+          docker exec mysql mysql -uroot -p'{{ mysql_root_pass }}' -e 
+          "CHANGE MASTER TO 
+          MASTER_HOST='{{ hostvars['server-195']['ansible_host'] }}', 
+          MASTER_USER='{{ cluster_user }}', 
+          MASTER_PASSWORD='{{ cluster_pass }}', 
+          MASTER_LOG_FILE='{{ hostvars['server-195']['master1_log_file'] }}', 
+          MASTER_LOG_POS={{ hostvars['server-195']['master1_log_pos'] }}; 
+          START SLAVE;"
+      when: "inventory_hostname == 'server-196' and ('mysql' in appsel or 'mysql-master' in appsel)"
+      register: slave_config_result
+      failed_when: slave_config_result.rc != 0 and "Slave failed to initialize relay log info structure from the repository" not in slave_config_result.stderr
+
+    # 主节点2配置复制到主节点1
+    - name: 在主节点1上配置复制到主节点2
+      command:
+        cmd: >
+          docker exec mysql mysql -uroot -p'{{ mysql_root_pass }}' -e 
+          "CHANGE MASTER TO 
+          MASTER_HOST='{{ hostvars['server-196']['ansible_host'] }}', 
+          MASTER_USER='{{ cluster_user }}', 
+          MASTER_PASSWORD='{{ cluster_pass }}', 
+          MASTER_LOG_FILE='{{ hostvars['server-196']['master2_log_file'] }}', 
+          MASTER_LOG_POS={{ hostvars['server-196']['master2_log_pos'] }}; 
+          START SLAVE;"
+      when: "inventory_hostname == 'server-195' and ('mysql' in appsel or 'mysql-master' in appsel)"
+      register: slave_config_result
+      failed_when: slave_config_result.rc != 0 and "Slave failed to initialize relay log info structure from the repository" not in slave_config_result.stderr
+
+    - name: 验证MySQL主从状态
+      command:
+        cmd: >
+          docker exec mysql mysql -uroot -p'{{ mysql_root_pass }}' -e 
+          "SHOW SLAVE STATUS\G"
+      when: "'mysql' in appsel or 'mysql-master' in appsel"
+      register: slave_status
+      changed_when: false
+
+    - name: 输出部署结果
+      debug:
+        msg: "MySQL互为主从部署完成"
+      when: "'mysql' in appsel or 'mysql-master' in appsel"

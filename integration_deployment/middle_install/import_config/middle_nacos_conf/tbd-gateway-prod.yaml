@@ -1,0 +1,225 @@
+logging:
+  config: classpath:logback-spring.xml
+  level:
+    root: info
+  appender: file
+  file:
+    path: /data/logs
+    max-size: 1GB
+    max-history: 7
+    total-size-cap: 100GB 
+upm:
+  url: http://13.148.129.127:8833/config-center    
+
+security:
+  ignore:
+    paths:
+      - /config-center/login/login
+      - /config-center/login/loginSecurity
+      - /config-center/login/loginSecretFree      
+      - /config-center/login/getCaptcha
+      - /config-center/login/getSysLoginBackground
+      - /unified-login/login/login
+      - /micro-standard-sophon/ws/**
+# 通用的最佳实践
+feign:
+  hystrix:
+    # 启用fegin断路器
+    enabled: true
+  client:
+    config:
+      default:
+        connectTimeout: 3000
+        readTimeout: 5000
+        loggerLevel: basic
+
+hystrix:
+  threadpool:
+    default:
+      coreSize: 20
+      maximumSize: 500
+      allowMaximumSizeToDivergeFromCoreSize: true
+  command:
+    default:
+      execution:
+        timeout:
+          enabled: false
+ribbon:
+  ReadTimeout: 8000
+  ConnectTimeout: 3000
+  MaxAutoRetries: 0 #对当前服务的重试次数
+  MaxAutoRetriesNextServer: 1 #切换相同Server的次数
+  retryableStatusCodes: 500
+  ServerListRefreshInterval: 10000
+
+spring:
+  cloud:
+    gateway:
+      # 添加以下配置
+      server:
+        servlet:
+          encoding:
+            charset: UTF-8
+            enabled: true
+            force: true
+      # 项目路由
+      routes:
+        - id: websocket_standardSophon
+          uri: ws://13.148.129.126:8840/micro-standard-sophon/ws
+          order: 0
+          predicates:
+            - Path=/micro-standard-sophon/ws/**
+        - id: config-center
+          uri: http://13.148.129.127:8833
+          order: 1
+          predicates:
+            - Path=/config-center/**
+        # - id: micro-smart-application-service
+        #   uri: http://13.148.129.127:8838
+        #   order: 1
+        #   predicates:
+        #     - Path=/micro-smart-application-service/**
+
+        # - id: micro-mc-application-service
+        #   uri: http://13.148.129.125:8868
+        #   order: 1
+        #   predicates:
+        #     - Path=/micro-mc-application-service/**
+
+        - id: unified-login
+          uri: http://13.148.129.127:8833/config-center
+          order: 1
+          predicates:
+            - Path=/unified-login/**
+
+        - id: uploadpic
+          uri: http://13.148.129.127:8833/config-center
+          order: 1
+          predicates:
+            - Path=/uploadpic/**
+        #前端统一调用大屏后台唯一入口
+        - id: bigscreen
+          uri: http://13.148.129.109:8895/itasjtts
+          order: 1
+          predicates:
+            - Path=/itasjtts/**
+        #前端统一调用后台唯一入口
+        - id: itas
+          uri: http://13.148.129.109:8895/itasjtts
+          order: 1
+          predicates:
+            - Path=/itasjtts/**
+
+        # - id: tupu
+        #   uri: http://13.148.129.109:8821/data-provider
+        #   order: 1
+        #   predicates:
+        #     - Path=/data-provider/**
+
+        - id: uploadpic
+          uri: http://13.148.129.127:8833/config-center
+          order: 1
+          predicates:
+            - Path=/uploadpic/**
+
+        # - id: tjdp
+        #   uri: http://13.148.129.109:8821/data-provider
+        #   order: 1
+        #   predicates:
+        #     - Path=/data-provider/**
+
+        # - id: sophon
+        #   uri: http://13.148.129.109:8835/micro-sophon
+        #   order: 1
+        #   predicates:
+        #     - Path=/micro-sophon/**
+
+        - id: standardSophon
+          uri: http://13.148.129.126:8840/micro-standard-sophon
+          order: 1
+          predicates:
+            - Path=/micro-standard-sophon/**
+            
+        # - id: microccu20999
+        #   uri: http://13.148.129.109:8839/micro-ccu-29999
+        #   order: 1
+        #   predicates:
+        #     - Path=/micro-ccu-29999/**
+
+        # - id: microitmanage
+        #   uri: http://13.148.129.128:8841/unified-itmanage
+        #   order: 1
+        #   predicates:
+        #     - Path=/unified-itmanage/**
+
+        - id: micro-yoco-service
+          uri: http://13.148.129.134:8866/micro-yoco-service
+          order: 1
+          predicates:
+            - Path=/micro-yoco-service/**
+
+        - id: unified-itmanage
+          uri: http://13.148.129.128:8841/unified-itmanage
+          order: 1
+          predicates:
+            - Path=/unified-itmanage/**
+
+        # - id: micro-Illegal
+        #   uri: http://13.148.129.109:8844
+        #   order: 1
+        #   predicates:
+        #     - Path=/micro-Illegal/**
+
+        # - id: simulation
+        #   uri: http://13.148.129.109:8899
+        #   order: 1
+        #   predicates:
+        #     - Path=/simulation/**
+
+        - id: data-intergration
+          uri: http://13.148.129.124:8823
+          order: 1
+          predicates:
+            - Path=/data-intergration/**
+
+        # - id: tzqxlk
+        #   uri: http://13.148.129.109:8836/tz-quanxilukou
+        #   order: 1
+        #   predicates:
+        #     - Path=/tz-quanxilukou/**
+
+        - id: qxlk-data-transit
+          uri: http://13.148.129.109:7210
+          order: 1
+          predicates:
+            - Path=/qxlk-data-transit/**
+
+        # - id: tskp-quanxilukou
+        #   uri: http://13.148.129.109:8836/tskp-quanxilukou
+        #   order: 1
+        #   predicates:
+        #     - Path=/tskp-quanxilukou/**
+
+        - id: qxlu-dataanalysis
+          uri: http://13.148.129.109:8837
+          order: 1
+          predicates:
+            - Path=/qxlu-dataanalysis/**
+
+        - id: qxlk-base
+          uri: http://13.148.129.109:8847
+          order: 1
+          predicates:
+            - Path=/qxlk-base/**
+
+        - id: eoc-api
+          uri: http://13.148.129.109:8000/api
+          order: 1
+          predicates:
+            - Path=/api/**
+
+        - id: config-center
+          uri: http://13.148.129.127:8833/config-center
+          order: 1
+          predicates:
+            - Path=/config-center/**

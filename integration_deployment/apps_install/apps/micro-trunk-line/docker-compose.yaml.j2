@@ -1,0 +1,14 @@
+version: '3.8'
+services:
+  micro-trunk-line:
+    container_name: micro-trunk-line
+    image: k8s-t0.tencentcloudcr.com/aits/aits-prod/micro-trunk-line:{{ STAND_MTL_BUILD_NUMBER }}
+    environment:
+      - TZ=Asia/Shanghai
+      - SW_LOGGING_DIR={{ log_dir | default('/data/logs') }}
+    ports:
+      - "8845:8845"
+    volumes:
+      - {{ log_dir | default('/data/logs') }}:/data/logs
+      - /etc/localtime:/etc/localtime
+    restart: unless-stopped

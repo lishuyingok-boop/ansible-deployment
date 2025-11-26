@@ -1,0 +1,6 @@
+---
+- name: 检查容器是否已存在
+  docker_container_info:
+    name: "{{ current_app }}"
+  register: docker_container_exists
+  ignore_errors: true

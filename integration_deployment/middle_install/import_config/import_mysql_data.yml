@@ -1,0 +1,347 @@
+---
+- name: MySQL Database Import Playbook
+  hosts: mysql_master[0]  # 选择第一个MySQL master节点
+  become: yes
+  vars:
+    mysql_root_pass: "Root@Mysql2025"
+    mysql_container_name: "mysql"
+    # 使用绝对路径指向本地SQL文件目录
+    sql_local_source_dir: "/data/integration_deployment/middle_install/import_config/middle_mysql_sql"
+    sql_remote_dir: "/opt/mysql_import"
+    sql_files_to_import:
+      # micro-standard-sophon DDL文件
+      - "micro-standard-sophon/SQL_DDL/standard_sophon.sql"
+      # micro-standard-sophon INIT DATA文件
+      - "micro-standard-sophon/SQL_DML_INIT_DATA/t_administrative_region.sql"
+      - "micro-standard-sophon/SQL_DML_INIT_DATA/t_dic.sql"
+      # micro-standard-sophon VERSION文件 (按版本号排序)
+      - "micro-standard-sophon/SQL_VERSION/V1.8.SQL"
+      - "micro-standard-sophon/SQL_VERSION/V1.9.SQL"
+      - "micro-standard-sophon/SQL_VERSION/V2.0.SQL"
+      - "micro-standard-sophon/SQL_VERSION/V2.1.SQL"
+      - "micro-standard-sophon/SQL_VERSION/V2.2.SQL"
+      - "micro-standard-sophon/SQL_VERSION/V2.3.SQL"
+      - "micro-standard-sophon/SQL_VERSION/V2.4.SQL"
+      - "micro-standard-sophon/SQL_VERSION/V2.5.SQL"
+      # unified-login-core DDL文件
+      - "unified-login-core/SQL_DDL/config_center_v3.0.1.sql"
+      # unified-login-core INIT DATA文件
+      - "unified-login-core/SQL_DML_INIT_DATA/V25/sys_login_background.sql"
+      - "unified-login-core/SQL_DML_INIT_DATA/V25/sys_menu.sql"
+      - "unified-login-core/SQL_DML_INIT_DATA/V25/sys_organ.sql"
+      - "unified-login-core/SQL_DML_INIT_DATA/V25/sys_organ_flag.sql"
+      - "unified-login-core/SQL_DML_INIT_DATA/V25/sys_project.sql"
+      - "unified-login-core/SQL_DML_INIT_DATA/V25/sys_role.sql"
+      - "unified-login-core/SQL_DML_INIT_DATA/V25/sys_role_menu.sql"
+      - "unified-login-core/SQL_DML_INIT_DATA/V25/sys_safe_config.sql"
+      - "unified-login-core/SQL_DML_INIT_DATA/V25/sys_user.sql"
+      - "unified-login-core/SQL_DML_INIT_DATA/V25/sys_user_organ.sql"
+      - "unified-login-core/SQL_DML_INIT_DATA/V25/sys_user_role.sql"
+      - "unified-login-core/SQL_DML_INIT_DATA/V25/t_dic.sql"
+      - "unified-login-core/SQL_DML_INIT_DATA/V25/t_eoc_event_detector_category_trans.sql"
+      # unified-login-core VERSION文件 (删除重复项)
+      - "unified-login-core/SQL_VERSION/V2.2.SQL"
+      - "unified-login-core/SQL_VERSION/V2.4.SQL"
+      - "unified-login-core/SQL_VERSION/V2.5.SQL"
+  
+  tasks:
+
+    # 使用Ansible copy模块直接复制整个SQL文件目录
+    - name: Copy entire SQL files directory to remote server using copy module
+      ansible.builtin.shell: |
+        set -e
+        echo "=== Starting copy module to copy SQL directory to /opt ==="
+        
+        # 在目标服务器上创建目标目录
+        mkdir -p /opt/mysql_import
+        
+        echo "Copying SQL files from controller to remote server..."
+        echo "Directory structure will be preserved"
+    
+    # 使用Ansible copy模块递归复制整个目录
+    - name: Copy SQL directory recursively to /opt/mysql_import
+      ansible.builtin.copy:
+        src: "{{ sql_local_source_dir }}/"
+        dest: "/opt/mysql_import/"
+        directory_mode: yes
+        remote_src: no
+    
+    # 验证复制的文件
+    - name: Verify copied files
+      ansible.builtin.shell: |
+        echo "=== Verifying copied SQL files ==="
+        echo "Remote directory: {{ sql_remote_dir }}"
+        echo "Files count: $(find {{ sql_remote_dir }} -name '*.sql' -o -name '*.SQL' | wc -l)"
+        echo "Directory structure:"
+        ls -la {{ sql_remote_dir }}/
+        echo ""
+        echo "Subdirectories:"
+        find {{ sql_remote_dir }} -type d | head -10
+        echo ""
+        echo "=== Testing specific SQL file paths ==="
+        echo "Checking if DDL file exists:"
+        ls -la "{{ sql_remote_dir }}/unified-login-core/SQL_DDL/config_center_v3.0.1.sql" 2>/dev/null || echo "DDL file NOT found"
+        echo "Checking if INIT DATA file exists:"
+        ls -la "{{ sql_remote_dir }}/unified-login-core/SQL_DML_INIT_DATA/V25/sys_user.sql" 2>/dev/null || echo "INIT DATA file NOT found"
+        echo "Checking if VERSION file exists:"
+        ls -la "{{ sql_remote_dir }}/unified-login-core/SQL_VERSION/V2.4.SQL" 2>/dev/null || echo "VERSION file NOT found"
+
+    # 检查Docker MySQL服务状态
+    - name: Check if Docker is running
+      ansible.builtin.shell: "systemctl is-active docker"
+      register: docker_status
+      ignore_errors: yes
+
+    - name: Verify Docker service status
+      ansible.builtin.fail:
+        msg: "Docker service is not running. Please start Docker first."
+      when: docker_status.stdout != "active"
+
+    - name: Check MySQL container status
+      ansible.builtin.shell: "docker ps --filter 'name={{ mysql_container_name }}' --format '{{ '{{.Names}}\\t{{.Status}}' }}'"
+      register: mysql_container_status
+
+    - name: Display MySQL container status
+      ansible.builtin.debug:
+        msg: "MySQL Container Status: {{ mysql_container_status.stdout }}"
+
+    - name: Verify MySQL container is running
+      ansible.builtin.fail:
+        msg: "MySQL container is not running. Current status: {{ mysql_container_status.stdout }}"
+      when: mysql_container_status.stdout == ""
+
+    # 验证MySQL连接
+    - name: Test MySQL connection
+      ansible.builtin.shell: "docker exec {{ mysql_container_name }} mysqladmin ping -h localhost -uroot -p{{ mysql_root_pass }} --silent"
+      register: mysql_connection_test
+      failed_when: mysql_connection_test.rc != 0
+
+    - name: Display MySQL connection test result
+      ansible.builtin.debug:
+        msg: "MySQL connection test: {{ mysql_connection_test.stdout }}"
+
+    # 创建必要的数据库（如果不存在）
+    - name: Create required databases
+      ansible.builtin.shell: |
+        set -e
+        echo "=== Creating Required Databases ==="
+        
+        # 创建standard_config_center数据库（用于统一登录核心）
+        docker exec {{ mysql_container_name }} mysql -uroot -p{{ mysql_root_pass }} -e "CREATE DATABASE IF NOT EXISTS standard_config_center CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;" 2>/dev/null || true
+        
+        # 创建standard_sophon数据库（用于标准质子）
+        docker exec {{ mysql_container_name }} mysql -uroot -p{{ mysql_root_pass }} -e "CREATE DATABASE IF NOT EXISTS standard_sophon CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;" 2>/dev/null || true
+        
+        # 验证数据库创建
+        echo "Created/Verified databases:"
+        docker exec {{ mysql_container_name }} mysql -uroot -p{{ mysql_root_pass }} -e "SHOW DATABASES LIKE '%standard%';" 2>/dev/null || echo "No standard databases found"
+        docker exec {{ mysql_container_name }} mysql -uroot -p{{ mysql_root_pass }} -e "SHOW DATABASES LIKE 'standard_config_center';" 2>/dev/null || echo "standard_config_center database not found"
+        echo "Database creation completed."
+
+    # 复制SQL文件到Docker容器内
+    - name: Copy SQL files to Docker container
+      ansible.builtin.shell: |
+        set -e
+        echo "=== Copying SQL files to Docker container ==="
+        
+        # 在容器内创建SQL文件目录
+        docker exec {{ mysql_container_name }} mkdir -p /tmp/mysql_sql_import 2>/dev/null || true
+        
+        # 复制所有SQL文件到容器内
+        echo "Copying SQL files from {{ sql_remote_dir }} to container..."
+        find {{ sql_remote_dir }} -name "*.sql" -o -name "*.SQL" | while read sql_file; do
+          if [ -f "$sql_file" ]; then
+            # 获取相对路径结构
+            relative_path="${sql_file#{{ sql_remote_dir }}/}"
+            container_path="/tmp/mysql_sql_import/$relative_path"
+            container_dir="$(dirname "$container_path")"
+            
+            # 在容器内创建目录
+            docker exec {{ mysql_container_name }} mkdir -p "$container_dir" 2>/dev/null || true
+            
+            # 复制文件到容器
+            docker cp "$sql_file" "{{ mysql_container_name }}:$container_path"
+            echo "Copied: $relative_path -> $container_path"
+          fi
+        done
+        
+        echo "=== Verifying copied files in container ==="
+        docker exec {{ mysql_container_name }} find /tmp/mysql_sql_import -name "*.sql" -o -name "*.SQL" | wc -l
+        echo "Files copied to container successfully."
+
+    # 执行SQL文件导入 - 步骤1: DDL文件
+    - name: Execute DDL SQL files - Step 1
+      ansible.builtin.shell: |
+        set -e
+        echo "=== Starting DDL Execution ==="
+        echo "Executing: {{ item }}"
+        
+        # 确定目标数据库
+        case "{{ item }}" in
+          *"unified-login-core"*)
+            target_db="standard_config_center"
+            ;;
+          *"micro-standard-sophon"*)
+            target_db="standard_sophon"
+            ;;
+          *)
+            target_db="standard_config_center"  # 默认数据库
+            ;;
+        esac
+        
+        echo "Target database: $target_db"
+        echo "Container SQL path: /tmp/mysql_sql_import/{{ item }}"
+        
+        # 使用容器内的路径执行DDL文件SOURCE命令（先切换数据库再执行SOURCE）
+        docker exec {{ mysql_container_name }} bash -c "mysql -uroot -p{{ mysql_root_pass }} $target_db < /tmp/mysql_sql_import/{{ item }}" 2>&1 | tee /tmp/sql_execution_{{ item | basename | replace('.', '_') }}.log
+        
+        # 记录执行结果
+        if [ $? -eq 0 ]; then
+          echo "SUCCESS: {{ item }} executed successfully in database $target_db"
+          echo "{{ item }},DDL,SUCCESS,$(date '+%Y-%m-%d %H:%M:%S'),$target_db" >> /tmp/sql_execution_summary.log
+        else
+          echo "FAILED: {{ item }} execution failed in database $target_db"
+          echo "{{ item }},DDL,FAILED,$(date '+%Y-%m-%d %H:%M:%S'),$target_db" >> /tmp/sql_execution_summary.log
+          exit 1
+        fi
+      loop: "{{ sql_files_to_import | select('search', 'DDL') | list }}"
+      register: ddl_execution_results
+      ignore_errors: yes
+
+    - name: Display DDL execution results
+      ansible.builtin.debug:
+        msg: "DDL Execution Results: {{ ddl_execution_results.results }}"
+
+    # 执行SQL文件导入 - 步骤2: INIT DATA文件
+    - name: Execute INIT DATA SQL files - Step 2
+      ansible.builtin.shell: |
+        set -e
+        echo "=== Starting INIT DATA Execution ==="
+        echo "Executing: {{ item }}"
+        
+        # 确定目标数据库
+        case "{{ item }}" in
+          *"unified-login-core"*)
+            target_db="standard_config_center"
+            ;;
+          *"micro-standard-sophon"*)
+            target_db="standard_sophon"
+            ;;
+          *)
+            target_db="standard_config_center"  # 默认数据库
+            ;;
+        esac
+        
+        echo "Target database: $target_db"
+        echo "Container SQL path: /tmp/mysql_sql_import/{{ item }}"
+        
+        # 使用容器内的路径执行INIT DATA文件SOURCE命令（使用重定向方式）
+        docker exec {{ mysql_container_name }} bash -c "mysql -uroot -p{{ mysql_root_pass }} $target_db < /tmp/mysql_sql_import/{{ item }}" 2>&1 | tee /tmp/sql_execution_{{ item | basename | replace('.', '_') }}.log
+        
+        # 记录执行结果
+        if [ $? -eq 0 ]; then
+          echo "SUCCESS: {{ item }} executed successfully in database $target_db"
+          echo "{{ item }},INIT_DATA,SUCCESS,$(date '+%Y-%m-%d %H:%M:%S'),$target_db" >> /tmp/sql_execution_summary.log
+        else
+          echo "FAILED: {{ item }} execution failed in database $target_db"
+          echo "{{ item }},INIT_DATA,FAILED,$(date '+%Y-%m-%d %H:%M:%S'),$target_db" >> /tmp/sql_execution_summary.log
+          exit 1
+        fi
+      loop: "{{ sql_files_to_import | select('search', 'DML_INIT_DATA') | list }}"
+      register: init_data_execution_results
+      ignore_errors: yes
+
+    - name: Display INIT DATA execution results
+      ansible.builtin.debug:
+        msg: "INIT DATA Execution Results: {{ init_data_execution_results.results }}"
+
+    # 执行SQL文件导入 - 步骤3: VERSION文件
+    - name: Execute VERSION SQL files - Step 3
+      ansible.builtin.shell: |
+        set -e
+        echo "=== Starting VERSION Execution ==="
+        echo "Executing: {{ item }}"
+        
+        # 确定目标数据库
+        case "{{ item }}" in
+          *"unified-login-core"*)
+            target_db="standard_config_center"
+            ;;
+          *"micro-standard-sophon"*)
+            target_db="standard_sophon"
+            ;;
+          *)
+            target_db="standard_config_center"  # 默认数据库
+            ;;
+        esac
+        
+        echo "Target database: $target_db"
+        echo "Container SQL path: /tmp/mysql_sql_import/{{ item }}"
+        
+        # 使用容器内的路径执行VERSION文件SOURCE命令（使用重定向方式）
+        docker exec {{ mysql_container_name }} bash -c "mysql -uroot -p{{ mysql_root_pass }} $target_db < /tmp/mysql_sql_import/{{ item }}" 2>&1 | tee /tmp/sql_execution_{{ item | basename | replace('.', '_') }}.log
+        
+        # 记录执行结果
+        if [ $? -eq 0 ]; then
+          echo "SUCCESS: {{ item }} executed successfully in database $target_db"
+          echo "{{ item }},VERSION,SUCCESS,$(date '+%Y-%m-%d %H:%M:%S'),$target_db" >> /tmp/sql_execution_summary.log
+        else
+          echo "FAILED: {{ item }} execution failed in database $target_db"
+          echo "{{ item }},VERSION,FAILED,$(date '+%Y-%m-%d %H:%M:%S'),$target_db" >> /tmp/sql_execution_summary.log
+          exit 1
+        fi
+      loop: "{{ sql_files_to_import | select('search', 'SQL_VERSION') | list }}"
+      register: version_execution_results
+      ignore_errors: yes
+
+    - name: Display VERSION execution results
+      ansible.builtin.debug:
+        msg: "VERSION Execution Results: {{ version_execution_results.results }}"
+
+    # 收集执行总结报告
+    - name: Generate execution summary report
+      ansible.builtin.shell: |
+        echo "=== MySQL SQL Import Execution Summary ==="
+        echo "Execution Date: $(date '+%Y-%m-%d %H:%M:%S')"
+        echo "Target Server: {{ ansible_hostname }}"
+        echo "MySQL Container: {{ mysql_container_name }}"
+        echo ""
+        echo "File,Category,Status,Execution_Time"
+        if [ -f /tmp/sql_execution_summary.log ]; then
+          cat /tmp/sql_execution_summary.log | sort
+        fi
+        echo ""
+        echo "=== Execution Log Files Location ==="
+        ls -la /tmp/sql_execution_*.log 2>/dev/null || echo "No individual log files found"
+
+    - name: Display final execution summary
+      ansible.builtin.debug:
+        msg: "Execution completed. Check /tmp/sql_execution_summary.log for detailed results."
+
+    # 清理临时文件
+    - name: Cleanup temporary files (optional)
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "/tmp/sql_execution_summary.log"
+        - "/tmp/sql_execution_*.log"
+
+    # 验证数据库导入结果
+    - name: Verify database import results
+      ansible.builtin.shell: |
+        echo "=== Database Verification ==="
+        echo "Date: $(date '+%Y-%m-%d %H:%M:%S')"
+        echo "Target Server: {{ ansible_hostname }}"
+        echo "MySQL Container: {{ mysql_container_name }}"
+        echo ""
+        echo "Available Databases:"
+        docker exec {{ mysql_container_name }} mysql -uroot -p{{ mysql_root_pass }} -e "SHOW DATABASES;" 2>/dev/null || echo "Failed to show databases"
+        echo ""
+        echo "Tables in standard_sophon database:"
+        docker exec {{ mysql_container_name }} mysql -uroot -p{{ mysql_root_pass }} -e "USE standard_sophon; SHOW TABLES" 2>/dev/null || echo "standard_sophon database not found or no access"
+        echo ""
+        echo "Tables in config_center database:"
+        docker exec {{ mysql_container_name }} mysql -uroot -p{{ mysql_root_pass }} -e "USE config_center; SHOW TABLES" 2>/dev/null || echo "config_center database not found or no access"
+        echo ""
+        echo "Verification completed successfully!"

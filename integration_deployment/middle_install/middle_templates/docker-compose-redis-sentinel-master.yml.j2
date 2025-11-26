@@ -1,0 +1,43 @@
+version: '3.8'
+
+services:
+  redis-master:
+    image: k8s-t0.tencentcloudcr.com/k8s/redis:6.2
+    container_name: redis-master
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - {{ redis_data_dir }}/redis-data:/data
+      - {{ redis_data_dir }}/redis.conf:/etc/redis/redis.conf
+    command: redis-server /etc/redis/redis.conf
+    networks:
+      - redis-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "{{ redis_pass }}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  redis-sentinel:
+    image: k8s-t0.tencentcloudcr.com/k8s/redis:6.2
+    container_name: redis-sentinel
+    restart: always
+    ports:
+      - "26379:26379"
+    volumes:
+      - {{ redis_data_dir }}/sentinel.conf:/etc/redis/sentinel.conf
+    command: redis-sentinel /etc/redis/sentinel.conf
+    networks:
+      - redis-net
+    depends_on:
+      - redis-master
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "26379", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+networks:
+  redis-net:
+    driver: bridge

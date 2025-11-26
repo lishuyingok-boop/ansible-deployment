@@ -1,0 +1,102 @@
+logging:
+  level:
+    root: INFO
+    com.alibaba.nacos.shaded.io.grpc.netty.shaded.io.grpc.netty.NettyClientHandler: ERROR
+    #com.xxl.job.core.thread.ExecutorRegistryThread: INFO
+    io.lettuce: INFO
+    com.alibaba.nacos: INFO
+    org.mybatis.spring.SqlSessionUtils: INFO
+    org.mybatis.spring.transaction.SpringManagedTransaction: INFO
+    org.springframework.jdbc.datasource.DataSourceUtils: INFO
+    org.springframework.data.redis.core.RedisConnectionUtils: INFO
+    com.tbd.sophon.northbound.command.task: INFO
+    org.apache.http.impl.conn.PoolingHttpClientConnectionManager: INFO
+    com.netflix: INFO
+  appender: file
+  file:
+    path: /data/logs
+    max-size: 1GB
+    max-history: 7
+    total-size-cap: 100GB
+spring:
+  redis:
+    database: 0
+    password: MyRedis2023#
+    lettuce:
+      pool:
+        max-active: 10  #连接池最大连接数
+        max-idle: 8     #连接池中最大空闲连接数
+        max-wait: -1ms  #连接池最大等待阻塞时间
+        min-idle: 0     #连接池中最小空闲数
+    timeout: 5000      #访问超时时间
+    sentinel:
+      master: mymaster # 哨兵监控的主节点名称
+      nodes:
+        - 13.148.129.119:26379
+        - 13.148.129.120:26379
+        - 13.148.129.121:26379
+  datasource:
+    url: jdbc:mysql://13.148.129.101:3306/standard_yoco_service?useUnicode=true&characterEncoding=utf-8&zeroDateTimeBehavior=convertToNull&allowMultiQueries=true&useSSL=false&allowPublicKeyRetrieval=true
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: db_cross_prod
+    password: root12345
+    #连接池配置
+    dbcp2:
+      initial-size: 20
+      min-idle: 5
+      max-idle: 20
+      max-active: 200
+      max-wait-millis: 10000
+      validation-query: SELECT 1
+      test-on-borrow: true
+      test-on-return: false
+      test-while-idle: true
+      time-between-eviction-runs-millis: 60000
+      min-evictable-idle-time-millis: 30000
+      remove-abandoned-timeout: 200
+mybatis:
+  type-aliases-package: com.tbd.entity
+  mapper-locations: classpath:mapper/*Mapper.xml
+  configuration:
+    cache-enabled: false
+    #    开启SQL日志输出
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+    
+algorithm:
+  trunkline:
+    url: http://13.148.129.129:5002
+  adapter:
+    url: http://13.148.129.129:5004
+
+# xxl:
+#   job:
+#     enable: true
+#     ### 调度中心地址
+#     admin:
+#       addresses: http://13.148.129.90:8249/xxl-job-admin
+#     executor:
+#       ### 执行器AppName
+#       appname: micro-yoco-service
+#       ### 执行器IP [选填]：默认为空表示自动获取IP
+#       ip:  
+#       ### 执行器端口号（各个工程需要报备）
+#       port: 11212
+#       ### 执行器运行日志文件存储磁盘路径
+#       logpath: ${logging.file.path}/${spring.application.name}-job/
+#       ### 执行器日志文件保存天数
+#       logretentiondays: 7
+#     ### 调度中心通讯TOKEN [选填]：非空时启用
+#     accessToken: ffcacff0-64aa-458c-9254-7f97c1f4da0f
+    
+
+com:
+  tbd:
+    service:
+      sophon:
+        url: http://13.148.129.126:8840
+
+bigData:
+  url: http://13.148.129.66:9999
+  grant_type: client_credentials
+  client_id: 2ab9b86c-e9b9-4b5b-8153-e26db5f8c776
+  client_secret: 8f9865bc-1d18-41fb-add1-4f9984e84ab1

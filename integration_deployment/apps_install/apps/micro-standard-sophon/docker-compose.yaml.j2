@@ -1,0 +1,14 @@
+version: '3.8'
+services:
+  micro-standard-sophon:
+    container_name: micro-standard-sophon
+    image: k8s-t0.tencentcloudcr.com/aits/aits-prod/micro-standard-sophon:{{ STAND_MSS_BUILD_NUMBER }}
+    environment:
+      - TZ=Asia/Shanghai
+      - SW_LOGGING_DIR={{ log_dir | default('/data/logs') }}
+    ports:
+      - "8840:8840"
+    volumes:
+      - {{ log_dir | default('/data/logs') }}:/data/logs
+      - /etc/localtime:/etc/localtime
+    restart: unless-stopped

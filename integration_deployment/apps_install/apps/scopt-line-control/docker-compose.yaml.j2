@@ -1,0 +1,20 @@
+version: '3.8'
+services:
+  scopt-line-control:
+    container_name: scopt-line-control
+    image: k8s-t0.tencentcloudcr.com/aits/aits-prod/scopt-line-control:{{ SCOPT_SLC_BUILD_NUMBER }}
+    privileged: true  # 赋予容器更高权限
+    ulimits:
+      nproc: 65535  # 允许更多进程
+      nofile:
+        soft: 65535
+        hard: 65535
+    environment:
+      TZ: Asia/Shanghai
+      SW_LOGGING_DIR: {{ log_dir | default('/data/logs') }}
+    ports:
+      - "50051:50051"
+    volumes:
+      - {{ log_dir | default('/data/logs') }}:/data/logs
+    command: ["python", "art_main_rpc.py"]
+    restart: unless-stopped

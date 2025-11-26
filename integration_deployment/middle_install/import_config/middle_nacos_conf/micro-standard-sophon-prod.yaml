@@ -1,0 +1,311 @@
+logging:
+  level:
+    root: INFO
+    com.alibaba.nacos.shaded.io.grpc.netty.shaded.io.grpc.netty.NettyClientHandler: ERROR
+    com.xxl.job.core.thread.ExecutorRegistryThread: INFO
+    io.lettuce: INFO
+    com.alibaba.nacos: INFO
+    org.mybatis.spring.SqlSessionUtils: INFO
+    org.mybatis.spring.transaction.SpringManagedTransaction: INFO
+    org.springframework.jdbc.datasource.DataSourceUtils: INFO
+    org.springframework.data.redis.core.RedisConnectionUtils: INFO
+    com.netflix: INFO
+    com.tbd.sophon.southbound.adapter.repo.dao.PhaseMapper: INFO 
+    com.tbd.sophon.southbound.adapter.repo.dao.SchemeCycleRecordMapper: INFO
+    com.tbd.sophon.southbound.adapter.repo.dao.PhaseChangeRecordMapper: INFO
+    com.tbd.sophon.southbound.adapter.repo.dao.CrossMapper: INFO
+    com.tbd.sophon.southbound.adapter.repo.impl.IPhaseServiceImpl: ERROR
+  appender: file
+  file:
+    path: /data/logs
+    max-size: 1GB
+    max-history: 7
+    total-size-cap: 100GB
+spring:
+  kafka:
+    bootstrap-servers: 
+      - 13.148.129.51:9092
+      - 13.148.129.52:9092
+      - 13.148.129.53:9092
+    producer: # 生产者配置
+      retries: 3 # 设置大于0的值，则客户端会将发送失败的记录重新发送
+      batch-size: 16384 #16K
+      buffer-memory: 33554432 #32M
+      acks: 1
+      # 指定消息key和消息体的编解码方式
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      group-id: micro-sophon # 消费者组
+      enable-auto-commit: false # 关闭自动提交
+      auto-offset-reset: earliest # 当各分区下有已提交的offset时，从提交的offset开始消费；无提交的offset时，从头开始消费
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: manual_immediate
+      missing-topics-fatal: false # 无topic不报错
+  redis:
+    database: 0
+    password: MyRedis2023#
+    lettuce:
+      pool:
+        max-active: 10  #连接池最大连接数
+        max-idle: 8     #连接池中最大空闲连接数
+        max-wait: -1ms  #连接池最大等待阻塞时间
+        min-idle: 0     #连接池中最小空闲数
+    timeout: 5000      #访问超时时间
+    sentinel:
+      master: mymaster # 哨兵监控的主节点名称
+      nodes:
+        - 13.148.129.119:26379
+        - 13.148.129.120:26379
+        - 13.148.129.121:26379
+  datasource:
+    url: jdbc:mysql://13.148.129.101:3306/standard_sophon?useUnicode=true&characterEncoding=utf-8&zeroDateTimeBehavior=convertToNull&allowMultiQueries=true&useSSL=false&allowPublicKeyRetrieval=true
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: db_cross_prod
+    password: root12345
+    #连接池配置
+    type: org.apache.commons.dbcp2.BasicDataSource
+    dbcp2:
+      initial-size: 20
+      min-idle: 5
+      max-idle: 20
+      max-active: 200
+      max-wait-millis: 10000
+      validation-query: SELECT 1
+      test-on-borrow: true
+      test-on-return: false
+      test-while-idle: true
+      time-between-eviction-runs-millis: 60000
+      min-evictable-idle-time-millis: 30000
+      remove-abandoned-timeout: 200
+
+mybatis:
+  type-aliases-package: com.tbd.entity
+  mapper-locations: classpath:mapper/*Mapper.xml
+  configuration:
+    cache-enabled: false
+    #    开启SQL日志输出
+    #log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+
+crosstaskassign:
+  optimizeCrossAssign: {"10.110.104.77": ["4503210000101","4503210000101"]}
+  # optimizeCrossAssign: {"10.110.104.77": ["hdtestcross01","hdtestcross02"]}
+  signalLogCrossAssign: {"10.110.104.54": ["4503210000101", "232323201"]}
+
+minio:
+  endpoint: http://13.148.129.12:6001/
+  accessKey:  irn-holo-mgr
+  secretKey: irn-hasdfasdfasdf!!234234olo
+  # 下载地址
+  http-url:  http://13.148.129.12:6001/
+  imgSize: 10485760
+  fileSize: 104857600 
+  sophon-bucket: "micro-standard-sophon"
+  tbd-bucket: "tbd"
+
+userupload:
+  uploadPath: /icon.phase/
+  imgPath: 13.148.129.127:8833/unified-login/api/img/
+
+unifiedConfig:
+  url: http://13.148.129.127:8833/unified-login
+microCcuConfig:
+  url: http://10.100.24.17:8839/
+pictureconfig:
+  url: http://139.9.157.176:8088
+minemapconfig:
+  url: https://service.minedata.cn
+  key: 6adca2e286fd44f48c9cda662078a84c
+  switchConfig: false
+config-center:
+  url: http://13.148.129.127:8833
+bigData:
+  url: http://13.148.129.66:9999
+algorithm:
+  lineDayPlan: http://172.18.4.2:5003
+  trunkline:
+    url: http://13.148.129.129:5002
+  adapter:
+    url: http://13.148.129.129:5004
+
+
+com:
+  tbd:
+    redisson:
+      type: 2
+      masterName: mymaster
+      sentinelAddresses:
+        - redis://13.148.129.119:26379
+        - redis://13.148.129.120:26379
+        - redis://13.148.129.121:26379
+      password: MyRedis2023#
+      connectionPoolSize: 5
+      connectionMinimumIdleSize: 3
+      timeout: 3000
+    # 公交优先  
+    busPriority:
+      enable: false
+    # 信号日志  
+    signal:
+      log:
+        enable: true
+    # 子区，区域上载调用ccu服务的ip及端口    
+    default:
+      service:
+        ip: 13.148.129.110
+        port: 8854
+# xxl:
+#   job:
+#     enable: true
+#     ### 调度中心地址
+#     admin:
+#       addresses: http://13.148.129.91:8249/xxl-job-admin
+#     executor:
+#       ### 执行器AppName
+#       appname: ${spring.application.name}
+#       ### 执行器IP [选填]：默认为空表示自动获取IP
+#       ip:  
+#       ### 执行器端口号（各个工程需要报备）
+#       port: 11223
+#       ### 执行器运行日志文件存储磁盘路径
+#       logpath: ${logging.file.path}/${spring.application.name}-job/
+#       ### 执行器日志文件保存天数
+#       logretentiondays: 7
+#     ### 调度中心通讯TOKEN [选填]：非空时启用
+#     accessToken: ffcacff0-64aa-458c-9254-7f97c1f4da0f
+
+bigdata:
+  grant_type: client_credentials
+  client_id: 2ab9b86c-e9b9-4b5b-8153-e26db5f8c776
+  client_secret: 8f9865bc-1d18-41fb-add1-4f9984e84ab1
+  sendSwitch: 1
+
+feign:
+  client:
+    config:
+      default:
+        connectTimeout: 10000
+        readTimeout: 5000
+        loggerLevel: FULL
+hystrix:  
+  threadpool: 
+    default: 
+      coreSize: 20
+      maximumSize: 500
+      allowMaximumSizeToDivergeFromCoreSize: true
+  command:  
+    default:  
+      execution: 
+        timeout: 
+          enabled: false
+ribbon:
+  ReadTimeout: 8000
+  ConnectTimeout: 3000
+  MaxAutoRetries: 0 #对当前服务的重试次数
+  MaxAutoRetriesNextServer: 1 #切换相同Server的次数
+  retryableStatusCodes: 500
+  ServerListRefreshInterval: 10000 
+signalabutment:
+  manufacturer:
+    - manufacturerCode: 1  #超级视线
+      isPhaseToFlow: false
+      isFlowToPhase: true
+    - manufacturerCode: 5 #华通
+      # 是否绿间隔相位转流向
+      isPhaseToFlow: true
+      # 是否绿间隔流向转相位  
+      isFlowToPhase: false
+      #不支持修改方案编号
+      noEditSchemeCode: true
+      #不支持修改日计划编号
+      noEditDayPlanCode: true
+      # 业务类型 1、流向 ；2、相位 ；3、相位关联流向 ； 4、绿间隔 ； 5、绿冲突 ； 6、方案 ；7、日计划 ；8、调度计划
+      # 方案下发子命令业务
+      schemeIssueSubCmd: "2,3"
+      # 不支持同步业务编号
+      noSynBusinessCode: "4,5"
+      # 不支持下发业务编号
+      noIssueBusinessCode: "1,2,3,4,5"
+    - manufacturerCode: 3 #莱斯
+      # 不支持同步业务编号
+      noSynBusinessCode: "4,5"
+      # 不支持下发业务编号
+      noIssueBusinessCode: "1,2,3,4,5"
+
+prop:
+  iconUrl: "http://13.148.129.125/standardSophon/api/img/"
+  alarmDelayTime: 2
+  schemeCycleRecord: 20
+  taskQueueCorePoolSize: 130
+  taskQueueMaxPoolSize: 150
+  taskQueueKeepAliveSeconds: 60
+  taskQueueQueueCapacity: 100
+  taskQueueIdleTimeout: 30
+
+requestconfig: 
+  redTimeout: 60000
+icon: "http://13.148.129.125/standardSophon/api/img/"
+controllerlog:
+  exclude:
+    url:
+      - /dic/getSdic
+image:
+  storage:
+    type: nginx
+    phaseIconPath: /data/images/phaseIcon
+    remoteAddr: http://13.148.129.125/standardSophon
+    nginxRemote:
+      host: 13.148.129.125
+      port: 22
+      user: root
+      password: Zhht@2023
+      path: /opt/html/static/
+      url: http://13.148.129.125/static/phaseIcon
+
+async:
+  settings:
+    # Redis 异步执行器配置
+    redisExecutorCorePoolSize: 1
+    redisExecutorMaxPoolSize: 1
+    redisExecutorQueueCapacity: 100
+    redisExecutorKeepAliveSeconds: 60
+    
+    # Redis 监听器执行器配置
+    redisListenerExecutorCorePoolSize: 17
+    redisListenerExecutorMaxPoolSize: 34
+    redisListenerExecutorQueueCapacity: 1
+    redisListenerExecutorKeepAliveSeconds: 60
+    
+    # 优化建议执行器配置
+    optimizeSuggestExecutorCorePoolSize: 17
+    optimizeSuggestExecutorMaxPoolSize: 34
+    optimizeSuggestExecutorQueueCapacity: 1
+    optimizeSuggestExecutorKeepAliveSeconds: 60
+    
+    # 信号日志执行器配置
+    signalLogExecutorCorePoolSize: 120
+    signalLogExecutorMaxPoolSize: 180
+    signalLogExecutorQueueCapacity: 10
+    signalLogExecutorKeepAliveSeconds: 60
+    
+    # 业务通用执行器配置
+    commonBusinessExecutorCorePoolSize: 17
+    commonBusinessExecutorMaxPoolSize: 34
+    commonBusinessExecutorQueueCapacity: 50
+    commonBusinessExecutorKeepAliveSeconds: 60
+    
+    # 任务队列空闲超时时间
+    taskQueueIdleTimeout: 30
+
+      
+    # 路口相位运行图 异步执行器核心线程数
+    curRunCrossSignalExecutorCorePoolSize: 80
+    # 路口相位运行图 异步执行器最大线程数
+    curRunCrossSignalExecutorMaxPoolSize: 100
+    # 路口相位运行图 异步执行器队列容量
+    curRunCrossSignalExecutorQueueCapacity: 500
+    # 路口相位运行图 异步执行器线程空闲存活时间(秒)
+    curRunCrossSignalExecutorKeepAliveSeconds: 300
+    MonitoringTime: 5

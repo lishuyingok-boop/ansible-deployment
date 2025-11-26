@@ -1,0 +1,40 @@
+logging:
+  config: classpath:logback-spring.xml
+  level:
+    root: INFO
+    com.xxl.job.core: INFO
+    com.alibaba.nacos: INFO
+    org.springframework.data.redis.core: INFO
+  appender: file
+  file:
+    path: /data/logs/micro-ccu
+    max-size: 1GB
+    max-history: 7
+    total-size-cap: 100GB
+spring:
+  application:
+    name: micro-ccu
+  redis:
+    database: 0
+    password: MyRedis2023#
+    lettuce:
+      pool:
+        max-active: 10
+        max-idle: 8
+        max-wait: -1ms
+        min-idle: 0
+    timeout: 5000
+    sentinel:
+      master: master
+      nodes:
+        - 10.110.60.195:26379
+        - 10.110.60.196:26379
+        - 10.110.60.197:26379
+server:
+  port: 8081
+  tomcat:
+    uri-encoding: UTF-8
+ccu:
+  service:
+    timeout: 30000
+    retry-count: 3

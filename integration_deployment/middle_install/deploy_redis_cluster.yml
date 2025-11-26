@@ -1,0 +1,476 @@
+---
+# Redis哨兵模式部署Playbook
+- name: 部署Redis哨兵模式
+  hosts: install_redis_master:install_redis_slaves
+  vars:
+    redis_data_dir: /data/apps/redis
+    redis_config_dir: /data/apps/redis/config
+    redis_master_name: mymaster
+    sentinel_port: 26379
+  gather_facts: yes
+  tasks:
+    # 清理旧的Redis配置目录（如果存在）
+    - name: 清理旧的Redis配置目录和状态
+      shell:
+        cmd: |
+          # 清理配置目录
+          if [ -d "{{ redis_config_dir }}" ]; then
+            echo "清理旧的Redis配置目录..."
+            rm -rf "{{ redis_config_dir }}"
+            echo "旧配置目录已清理"
+          else
+            echo "配置目录不存在，无需清理"
+          fi
+          
+          # 清理可能存在的哨兵状态文件
+          if [ -d "{{ redis_data_dir }}" ]; then
+            echo "清理数据目录中的哨兵状态文件..."
+            rm -f {{ redis_data_dir }}/*.conf 2>/dev/null || echo "数据目录中没有配置文件需要清理"
+          fi
+      when: "'redis' in appsel"
+      register: config_cleanup
+      changed_when: config_cleanup.stdout.find("清理旧的Redis配置目录") != -1 or config_cleanup.stdout.find("清理数据目录中的哨兵状态文件") != -1
+
+    # 创建Redis配置目录
+    - name: 创建Redis配置目录
+      file:
+        path: "{{ redis_config_dir }}"
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+      when: "'redis' in appsel"
+
+    # 创建Redis主节点配置
+    - name: 为Redis主节点创建redis.conf配置
+      template:
+        src: "{{ playbook_dir }}/middle_templates/redis-sentinel-master.conf.j2"
+        dest: "{{ redis_config_dir }}/redis.conf"
+        mode: '0644'
+      when: "'redis-master' in appsel"
+
+    # 为Redis从节点创建配置
+    - name: 为Redis从节点创建redis.conf配置
+      template:
+        src: "{{ playbook_dir }}/middle_templates/redis-sentinel-node.conf.j2"
+        dest: "{{ redis_config_dir }}/redis.conf"
+        mode: '0644'
+      when: "'redis-node' in appsel"
+
+    # 创建Redis哨兵配置
+    - name: 为所有节点创建Redis哨兵配置
+      template:
+        src: "{{ playbook_dir }}/middle_templates/redis-sentinel.conf.j2"
+        dest: "{{ redis_config_dir }}/sentinel.conf"
+        mode: '0644'
+      when: "'redis' in appsel"
+
+
+    # 创建Redis主节点docker-compose文件（包含哨兵）
+    - name: 创建Redis主节点docker-compose文件
+      template:
+        src: "{{ playbook_dir }}/middle_templates/docker-compose-redis-sentinel-master.yml.j2"
+        dest: "{{ redis_data_dir }}/docker-compose.yml"
+        mode: '0644'
+      when: "'redis-master' in appsel"
+
+    # 创建Redis从节点docker-compose文件（包含哨兵）
+    - name: 创建Redis从节点docker-compose文件
+      template:
+        src: "{{ playbook_dir }}/middle_templates/docker-compose-redis-sentinel-node.yml.j2"
+        dest: "{{ redis_data_dir }}/docker-compose.yml"
+        mode: '0644'
+      when: "'redis-node' in appsel"
+
+
+    # 确保Redis数据目录存在
+    - name: 创建Redis数据目录
+      file:
+        path: "{{ redis_data_dir }}/redis-data"
+        state: directory
+        mode: '0755'
+      when: "'redis' in appsel"
+
+    # 复制配置文件到数据目录
+    - name: 复制Redis配置文件到数据目录
+      copy:
+        src: "{{ redis_config_dir }}/redis.conf"
+        dest: "{{ redis_data_dir }}/redis.conf"
+        remote_src: yes
+      when: "'redis' in appsel"
+
+    # 复制哨兵配置文件到数据目录
+    - name: 复制哨兵配置文件到数据目录
+      copy:
+        src: "{{ redis_config_dir }}/sentinel.conf"
+        dest: "{{ redis_data_dir }}/sentinel.conf"
+        remote_src: yes
+      when: "'redis' in appsel"
+
+    # 将Redis镜像文件复制到客户端
+    - name: 将Redis镜像文件复制到客户端
+      copy:
+        src: "{{ playbook_dir }}/middle_package/k8s-t0.tencentcloudcr.com-k8s-redis-6.2.tar"
+        dest: "/tmp/k8s-t0.tencentcloudcr.com-k8s-redis-6.2.tar"
+        mode: '0644'
+      when: "'redis' in appsel"
+
+    # 加载Redis镜像（客户端执行）
+    - name: 加载Redis镜像（客户端执行）
+      shell: "docker load -i /tmp/k8s-t0.tencentcloudcr.com-k8s-redis-6.2.tar || echo '镜像已存在或加载失败'"
+      when: "'redis' in appsel"
+
+    # 检查并停止已存在的Redis相关容器
+    - name: 检查并停止已存在的Redis相关容器
+      shell:
+        cmd: |
+          # 停止并删除所有Redis相关容器
+          for container in redis-master redis-node redis-sentinel;
+          do
+            if docker ps -a | grep -q "$container"; then
+              echo "发现已存在的 $container 容器，正在停止和删除..."
+              docker stop $container || true
+              docker rm $container || true
+              echo "已删除旧的 $container 容器"
+            fi
+          done
+          echo "容器清理完成"
+      when: "'redis' in appsel"
+      register: container_cleanup
+      changed_when: container_cleanup.stdout.find("已删除旧的") != -1
+
+    # 清理数据目录（可选，根据需求决定是否保留数据）
+    - name: 清理Redis数据目录
+      shell:
+        cmd: |
+          if [ -d "{{ redis_data_dir }}/redis-data" ]; then
+            echo "清理数据目录..."
+            rm -rf "{{ redis_data_dir }}/redis-data"/*
+            echo "数据目录已清理"
+          else
+            echo "数据目录不存在，无需清理"
+          fi
+      when: "'redis' in appsel"
+      register: data_cleanup
+      changed_when: data_cleanup.stdout.find("数据目录已清理") != -1
+
+    # 启动Redis容器
+    - name: 启动Redis容器
+      command:
+        cmd: docker-compose up -d
+        chdir: "{{ redis_data_dir }}"
+      when: "'redis' in appsel"
+
+    # 确保Redis容器运行状态正常
+    - name: 确保Redis容器运行状态正常
+      shell:
+        cmd: |
+          # 根据角色确定要检查的容器
+          if echo "{{ appsel }}" | grep -q "redis-master"; then
+            CONTAINERS="redis-master redis-sentinel"
+          else
+            CONTAINERS="redis-node redis-sentinel"
+          fi
+          
+          # 等待所有容器启动
+          for container in $CONTAINERS; do
+            echo "等待 $container 容器启动..."
+            for i in {1..15}; do
+              if docker ps -a | grep "$container" | grep "Up"; then
+                echo "$container 容器已启动"
+                break
+              fi
+              echo "等待 $container 容器启动..."
+              sleep 5
+            done
+          done
+          
+          # 检查所有容器状态
+          echo "检查所有容器状态："
+          docker ps -a | grep -E 'redis-master|redis-node|redis-sentinel'
+      when: "'redis' in appsel"
+      register: container_status
+      retries: 2
+      delay: 10
+      until: container_status.rc == 0
+
+    # 等待Redis服务完全就绪
+    - name: 等待Redis服务完全就绪
+      shell:
+        cmd: |
+          # 根据角色确定Redis容器名称
+          if echo "{{ appsel }}" | grep -q "redis-master"; then
+            REDIS_CONTAINER="redis-master"
+          else
+            REDIS_CONTAINER="redis-node"
+          fi
+          
+          # 等待Redis服务就绪
+          for i in {1..20}; do
+            if docker exec $REDIS_CONTAINER redis-cli -a "{{ redis_pass }}" ping > /dev/null 2>&1; then
+              echo "Redis服务已就绪"
+              exit 0
+            fi
+            echo "等待Redis服务就绪..."
+            sleep 3
+          done
+          echo "Redis服务启动超时"
+          exit 1
+      when: "'redis' in appsel"
+      register: redis_ready
+      retries: 2
+      delay: 10
+      until: redis_ready.rc == 0
+
+    # 等待哨兵服务就绪
+    - name: 等待哨兵服务就绪
+      shell:
+        cmd: |
+          # 等待哨兵服务就绪
+          for i in {1..20}; do
+            if docker exec redis-sentinel redis-cli -p {{ sentinel_port }} ping > /dev/null 2>&1; then
+              echo "哨兵服务已就绪"
+              exit 0
+            fi
+            echo "等待哨兵服务就绪..."
+            sleep 3
+          done
+          echo "哨兵服务启动超时"
+          exit 1
+      when: "'redis' in appsel"
+      register: sentinel_ready
+      retries: 2
+      delay: 10
+      until: sentinel_ready.rc == 0
+
+    # 验证Redis节点状态
+    - name: 验证Redis节点状态
+      shell:
+        cmd: |
+          # 根据角色确定Redis容器名称
+          if echo "{{ appsel }}" | grep -q "redis-master"; then
+            REDIS_CONTAINER="redis-master"
+          else
+            REDIS_CONTAINER="redis-node"
+          fi
+          
+          echo "===== Redis节点状态验证 ===="
+          # 验证Redis服务运行状态
+          docker exec $REDIS_CONTAINER redis-cli -a "{{ redis_pass }}" ping
+          
+          # 获取Redis角色信息
+          echo "\nRedis角色信息:"
+          docker exec $REDIS_CONTAINER redis-cli -a "{{ redis_pass }}" role
+          
+          # 获取主从复制信息
+          echo "\n主从复制信息:"
+          docker exec $REDIS_CONTAINER redis-cli -a "{{ redis_pass }}" info replication
+          
+          # 验证哨兵状态
+          echo "\n===== 哨兵状态验证 ===="
+          echo "哨兵运行状态:"
+          docker exec redis-sentinel redis-cli -p {{ sentinel_port }} ping
+          
+          echo "\n哨兵监控信息:"
+          docker exec redis-sentinel redis-cli -p {{ sentinel_port }} info sentinel
+          
+          # 获取哨兵监控的主节点信息
+          echo "\n哨兵监控的主节点详细信息:"
+          docker exec redis-sentinel redis-cli -p {{ sentinel_port }} sentinel master {{ redis_master_name }}
+      when: "'redis' in appsel"
+      register: node_status
+      changed_when: false
+
+    # 输出部署结果
+    - name: 输出Redis主节点部署结果
+      debug:
+        msg: "Redis主节点部署成功并运行在 {{ ansible_host }}:6379"
+      when: "'redis-master' in appsel and node_status is defined and node_status.rc == 0"
+
+    - name: 输出Redis从节点部署结果
+      debug:
+        msg: "Redis从节点部署成功并运行在 {{ ansible_host }}:6379"
+      when: "'redis-node' in appsel and node_status is defined and node_status.rc == 0"
+
+    - name: 输出集群初始化结果
+      debug:
+        var: cluster_status.stdout
+      when: "'redis-master' in appsel and cluster_status is defined"
+      
+    - name: 最终验证Redis集群状态
+      shell:
+        cmd: |
+          echo "========== Redis集群最终验证 =========="
+          
+          # 获取集群节点信息
+          echo "集群基本状态:"
+          CLUSTER_INFO=$(docker exec redis redis-cli -a "{{ redis_pass }}" cluster info 2>&1)
+          echo "$CLUSTER_INFO"
+          echo ""
+          
+          # 获取详细的节点列表
+          echo "集群节点详情:"
+          CLUSTER_NODES=$(docker exec redis redis-cli -a "{{ redis_pass }}" cluster nodes 2>&1)
+          echo "$CLUSTER_NODES"
+          echo ""
+          
+          # 检查主从复制关系
+          echo "主从复制关系验证:"
+          MASTER_REPL_INFO=$(docker exec redis redis-cli -a "{{ redis_pass }}" info replication 2>&1)
+          echo "$MASTER_REPL_INFO"
+          
+          # 统计从节点数量
+          SLAVE_COUNT=$(echo "$MASTER_REPL_INFO" | grep connected_slaves | cut -d':' -f2)
+          echo "检测到 $SLAVE_COUNT 个连接的从节点"
+          
+          # 槽位分配验证
+          echo ""
+          echo "槽位分配验证:"
+          SLOTS=$(echo "$CLUSTER_INFO" | grep cluster_slots_assigned | cut -d':' -f2 | tr -d '\r' | tr -d ' ')
+          if [ "$SLOTS" = "16384" ]; then
+            echo "✅ 槽位分配成功: 16384个槽位已分配"
+          else
+            echo "❌ 槽位分配不完整: 已分配$SLOTS个槽位，需要16384个"
+          fi
+          
+          # 集群可用性测试
+          echo ""
+          echo "集群可用性测试:"
+          TEST_RESULT=$(docker exec redis redis-cli -a "{{ redis_pass }}" set test_key test_value 2>&1)
+          if echo "$TEST_RESULT" | grep -q "OK"; then
+            GET_RESULT=$(docker exec redis redis-cli -a "{{ redis_pass }}" get test_key 2>&1)
+            docker exec redis redis-cli -a "{{ redis_pass }}" del test_key
+            echo "写入结果: OK"
+            echo "读取结果: $GET_RESULT"
+            echo "✅ 集群写入/读取测试成功"
+          else
+            echo "❌ 集群写入测试失败: $TEST_RESULT"
+          fi
+          
+          # 检查从节点是否正确复制
+          echo ""
+          echo "从节点复制验证:"
+          echo "重置并重新建立从节点连接..."
+          
+          # 获取主节点ID
+          MASTER_ID=$(docker exec redis redis-cli -a "{{ redis_pass }}" cluster nodes | grep myself | awk '{print $1}')
+          echo "主节点ID: $MASTER_ID"
+          
+          # 从环境变量获取从节点IPs
+          SLAVE_IPS="{{ hostvars[groups['install_redis_slaves'][0]]['ansible_host'] }} {{ hostvars[groups['install_redis_slaves'][1]]['ansible_host'] }}"
+          
+          # 重新设置每个从节点的副本关系
+          for slave_ip in $SLAVE_IPS; do
+            echo "重新设置从节点 $slave_ip 的副本关系..."
+            
+            # 先在从节点上执行hard reset
+            echo "在从节点 $slave_ip 上执行hard reset..."
+            docker exec redis redis-cli -h $slave_ip -p 6379 -a "{{ redis_pass }}" FLUSHALL
+            docker exec redis redis-cli -h $slave_ip -p 6379 -a "{{ redis_pass }}" cluster reset hard
+            
+            # 重新加入集群（从从节点发起）
+            echo "从节点 $slave_ip 重新加入集群..."
+            MASTER_IP={{ hostvars[groups['install_redis_master'][0]]['ansible_host'] }}
+            docker exec redis redis-cli -h $slave_ip -p 6379 -a "{{ redis_pass }}" cluster meet $MASTER_IP 6379
+            sleep 5
+            
+            # 再次确认从主节点角度也能看到从节点
+            echo "从主节点确认从节点 $slave_ip 状态..."
+            docker exec redis redis-cli -a "{{ redis_pass }}" cluster meet $slave_ip 6379
+            sleep 5
+            
+            # 重新设置副本关系
+            echo "重新设置从节点 $slave_ip 的副本关系..."
+            REPLICATE_RESULT=$(docker exec redis redis-cli -h $slave_ip -p 6379 -a "{{ redis_pass }}" cluster replicate $MASTER_ID 2>&1)
+            echo "副本关系设置结果: $REPLICATE_RESULT"
+            
+            # 等待复制建立
+            sleep 3
+          done
+          
+          # 等待5秒让复制关系稳定
+          echo "等待复制关系稳定..."
+          echo "===== Redis哨兵模式最终验证 ====="
+          
+          # 主节点IP地址和哨兵配置
+          MASTER_IP={{ hostvars[groups['install_redis_master'][0]]['ansible_host'] }}
+          SENTINEL_PORT={{ sentinel_port }}
+          MASTER_NAME={{ redis_master_name }}
+          SLAVE1_IP={{ hostvars[groups['install_redis_slaves'][0]]['ansible_host'] }}
+          SLAVE2_IP={{ hostvars[groups['install_redis_slaves'][1]]['ansible_host'] }}
+          
+          # 1. 检查主节点状态
+          echo "\n1. 主节点状态检查:"
+          docker exec redis-master redis-cli -a "{{ redis_pass }}" ping
+          docker exec redis-master redis-cli -a "{{ redis_pass }}" role
+          
+          # 2. 检查从节点状态
+          echo "\n2. 从节点状态检查:"
+          # 检查从节点1状态
+          echo "从节点1($SLAVE1_IP)状态:"
+          docker exec -it redis-sentinel redis-cli -h $SLAVE1_IP -p 6379 -a "{{ redis_pass }}" ping
+          docker exec -it redis-sentinel redis-cli -h $SLAVE1_IP -p 6379 -a "{{ redis_pass }}" role
+          
+          # 检查从节点2状态
+          echo "从节点2($SLAVE2_IP)状态:"
+          docker exec -it redis-sentinel redis-cli -h $SLAVE2_IP -p 6379 -a "{{ redis_pass }}" ping
+          docker exec -it redis-sentinel redis-cli -h $SLAVE2_IP -p 6379 -a "{{ redis_pass }}" role
+          
+          # 3. 验证主从复制关系
+          echo "\n3. 主从复制关系验证:"
+          echo "主节点复制信息:"
+          docker exec redis-master redis-cli -a "{{ redis_pass }}" info replication
+          
+          # 4. 测试读写操作和复制
+          echo "\n4. 数据复制测试:"
+          TEST_KEY="test_$(date +%s)"
+          TEST_VALUE="test_value_$(date +%s)"
+          echo "写入测试键到主节点..."
+          docker exec redis-master redis-cli -a "{{ redis_pass }}" set $TEST_KEY $TEST_VALUE
+          
+          # 等待复制完成
+          sleep 2
+          
+          # 检查从节点复制
+          for slave_ip in $SLAVE1_IP $SLAVE2_IP; do
+            echo "从从节点 $slave_ip 读取测试键..."
+            SLAVE_READ=$(docker exec -it redis-sentinel redis-cli -h $slave_ip -p 6379 -a "{{ redis_pass }}" get $TEST_KEY 2>/dev/null)
+            if [ "$SLAVE_READ" == "$TEST_VALUE" ]; then
+              echo "✅ 从节点 $slave_ip 复制成功"
+            else
+              echo "❌ 从节点 $slave_ip 复制失败"
+            fi
+          done
+          
+          # 5. 哨兵监控状态检查
+          echo "\n5. 哨兵监控状态检查:"
+          echo "哨兵运行状态:"
+          docker exec redis-sentinel redis-cli -p $SENTINEL_PORT ping
+          
+          echo "哨兵监控信息:"
+          SENTINEL_INFO=$(docker exec redis-sentinel redis-cli -p $SENTINEL_PORT info sentinel)
+          echo "$SENTINEL_INFO"
+          
+          echo "哨兵监控的主节点信息:"
+          docker exec redis-sentinel redis-cli -p $SENTINEL_PORT sentinel master $MASTER_NAME
+          
+          # 6. 统计从节点数量
+          echo "\n6. 从节点统计:"
+          SLAVE_COUNT=$(docker exec redis-master redis-cli -a "{{ redis_pass }}" info replication | grep connected_slaves | cut -d':' -f2)
+          echo "已连接从节点数: $SLAVE_COUNT"
+          
+          echo ""
+          echo "========== 验证完成 =========="
+          if [ "$SLAVE_COUNT" -ge "2" ]; then
+            echo "✅ Redis哨兵模式部署成功：主从复制正常且哨兵监控正常"
+          else
+            echo "⚠️  Redis哨兵模式部署需要注意：从节点连接数不足"
+          fi
+      when: "'redis-master' in appsel"
+      register: final_sentinel_status
+      changed_when: false
+      
+    - name: 显示最终验证结果
+      debug:
+        var: final_sentinel_status.stdout
+      when: "'redis-master' in appsel and final_sentinel_status is defined"

@@ -1,0 +1,73 @@
+bind 0.0.0.0
+protected-mode yes
+port 6379
+tcp-backlog 511
+timeout 0
+tcp-keepalive 300
+daemonize no
+supervised no
+pidfile /var/run/redis_6379.pid
+loglevel notice
+logfile ""
+databases 16
+always-show-logo yes
+
+# 密码配置
+requirepass {{ redis_pass }}
+# 从节点连接主节点的密码
+masterauth {{ redis_pass }}
+
+# 持久化配置
+save 900 1
+save 300 10
+save 60 10000
+stop-writes-on-bgsave-error yes
+dbfilename dump.rdb
+dir /data
+rdbcompression yes
+rdbchecksum yes
+appendonly yes
+appendfilename "appendonly.aof"
+appendfsync everysec
+no-appendfsync-on-rewrite no
+auto-aof-rewrite-percentage 100
+auto-aof-rewrite-min-size 64mb
+aof-load-truncated yes
+aof-use-rdb-preamble yes
+
+# 最大内存策略
+maxmemory 1gb
+maxmemory-policy allkeys-lru
+
+# 主节点配置
+replica-serve-stale-data yes
+replica-read-only yes
+repl-diskless-sync no
+repl-diskless-sync-delay 5
+repl-disable-tcp-nodelay no
+replica-priority 100
+
+# 集群配置
+cluster-enabled yes
+cluster-config-file nodes.conf
+cluster-node-timeout 15000
+cluster-replica-validity-factor 10
+cluster-migration-barrier 1
+cluster-require-full-coverage yes
+cluster-slave-no-failover no
+cluster-allow-reads-when-down yes
+# 集群总线端口，用于节点间通信
+cluster-announce-port 6379
+cluster-announce-bus-port 16379
+# 确保集群使用正确的IP地址
+cluster-announce-ip {{ ansible_host }}
+
+# 其他配置
+lazyfree-lazy-eviction no
+lazyfree-lazy-expire no
+lazyfree-lazy-server-del no
+replica-lazy-flush no
+lazyfree-lazy-user-del no
+lazyfree-lazy-user-flush no
+min-replicas-to-write 0
+min-replicas-max-lag 10

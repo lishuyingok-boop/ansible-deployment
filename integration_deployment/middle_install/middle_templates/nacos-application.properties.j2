@@ -1,0 +1,77 @@
+# spring
+server.servlet.contextPath=${SERVER_SERVLET_CONTEXTPATH:/nacos}
+server.contextPath=/nacos
+server.port=${NACOS_APPLICATION_PORT:8848}
+server.tomcat.accesslog.max-days=30
+server.tomcat.accesslog.pattern=%h %l %u %t "%r" %s %b %D %{User-Agent}i
+server.tomcat.accesslog.enabled=${TOMCAT_ACCESSLOG_ENABLED:false}
+server.error.include-message=ALWAYS
+
+# spring security config
+### turn off security
+spring.security.enabled=false
+management.security=false
+security.basic.enabled=false
+nacos.security.ignore.urls=/**
+
+# nacos 核心配置
+nacos.core.protocol=${NACOS_CORE_PROTOCOL:http}
+nacos.core.serverAddr=${NACOS_CORE_SERVERADDR:}
+nacos.core.nacos-server.port=${NACOS_CORE_NACOS_SERVER_PORT:8848}
+nacos.core.nacos-server.ip=${NACOS_CORE_NACOS_SERVER_IP:}
+
+# 集群相关配置
+# 使用更简单的方式避免嵌套模板解析问题
+nacos.core.cluster.server-list=${NACOS_SERVERS:}
+nacos.core.cluster.name=${NACOS_CLUSTER_NAME:nacos-cluster}
+
+# 度量指标配置
+management.metrics.export.elastic.enabled=false
+management.metrics.export.influx.enabled=false
+
+# 集群数据同步配置优化
+nacos.naming.distro.taskDispatchThreadCount=${NACOS_NAMING_DISTRO_TASK_DISPATCH_THREAD_COUNT:20}
+nacos.naming.distro.taskDispatchPeriod=200
+nacos.naming.distro.batchSyncKeyCount=${NACOS_NAMING_DISTRO_BATCH_SYNC_KEY_COUNT:1000}
+nacos.naming.distro.initDataRatio=0.9
+nacos.naming.distro.syncRetryDelay=${NACOS_NAMING_DISTRO_SYNC_RETRY_DELAY:1000}
+nacos.naming.distro.syncDelayRetryCount=5
+
+# 集群节点发现配置
+# 修改为使用文件类型节点发现，更适合Docker环境
+nacos.core.member.lookup.type=file
+# 通过环境变量设置集群节点列表，与docker-compose中的配置保持一致
+nacos.core.member.list=${NACOS_CLUSTER_NODES:}
+
+# 集群通信超时配置
+nacos.core.protocol.distro.tcp.timeoutMillis=5000
+nacos.core.protocol.distro.tcp.connectionTimeoutMillis=3000
+
+# 数据预热配置
+nacos.naming.data.warmup=true
+
+# 启用集群一致性协议
+nacos.core.protocol.consistency.type=AP
+
+# db
+spring.datasource.platform=mysql
+db.num=1
+db.url.0=jdbc:mysql://${MYSQL_SERVICE_HOST}:${MYSQL_SERVICE_PORT}/${MYSQL_SERVICE_DB_NAME}?characterEncoding=utf8&connectTimeout=1000&socketTimeout=3000&autoReconnect=true&useSSL=false&serverTimezone=UTC
+db.user.0=${MYSQL_SERVICE_USER}
+db.password.0=${MYSQL_SERVICE_PASSWORD}
+
+# nacos.core.auth.system.type=nacos
+nacos.core.auth.enabled=true
+nacos.core.auth.default.token.expire.seconds=18000
+nacos.core.auth.default.token.secret.key=YjA3Zjg5OTI4ZjY5NzQzYjgyOGY4OTI4ZjY5NzQzYjgyOGY4OTI4ZjY5NzQzYjgyOA==
+nacos.core.auth.plugin.nacos.token.secret.key=YjA3Zjg5OTI4ZjY5NzQzYjgyOGY4OTI4ZjY5NzQzYjgyOGY4OTI4ZjY5NzQzYjgyOA==
+nacos.core.auth.enable.userAgentAuthWhite=false
+nacos.core.auth.server.identity.key=nacos
+nacos.core.auth.server.identity.value=nacos
+# 确保用户认证表使用正确的数据库表
+nacos.core.auth.caching.enabled=true
+nacos.core.auth.user.caching.enabled=true
+nacos.core.auth.plugin.nacos.token.cache.enable=true
+
+# Metrics
+management.endpoints.web.exposure.include=*

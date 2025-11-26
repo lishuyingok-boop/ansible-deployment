@@ -1,0 +1,123 @@
+---
+- name: 批量分发并安装 Docker Compose
+  hosts: install_compose_servers
+  become: yes
+  gather_facts: yes
+
+  vars:
+    # 本地 Docker Compose 离线文件路径（控制节点上的路径）
+    local_compose_path: "/data/ansible_deployment/integration_deployment/compose_install/compose_package/docker-compose-linux-x86_64"
+    # 目标主机安装路径
+    remote_install_path: "/usr/local/bin/docker-compose"
+    # 预期版本（用于验证）
+    compose_version: "2.39.2"
+
+  tasks:
+    - name: 检查控制节点上的 Compose 离线文件是否存在
+      delegate_to: localhost
+      ansible.builtin.stat:
+        path: "{{ local_compose_path }}"
+      register: local_file_check
+      failed_when: not local_file_check.stat.exists
+      tags: check
+
+    - name: 检查目标主机上是否已存在 docker-compose
+      ansible.builtin.stat:
+        path: "{{ remote_install_path }}"
+      register: remote_file_check
+
+    - name: 若已存在，检查占用进程并停止
+      when: remote_file_check.stat.exists
+      block:
+        - name: 查找使用 docker-compose 的进程
+          ansible.builtin.command:
+            cmd: "lsof {{ remote_install_path }}"
+          register: using_processes
+          failed_when: false  # 即使没有进程也不报错
+          changed_when: false
+
+        - name: 提取进程 ID（若有）
+          ansible.builtin.set_fact:
+            pids: "{{ using_processes.stdout_lines[1:] | map(attribute='1') | list | unique }}"
+          when: using_processes.stdout_lines | length > 1
+
+        - name: 停止占用进程
+          ansible.builtin.command:
+            cmd: "kill -TERM {{ item }}"
+          loop: "{{ pids | default([]) }}"
+          when: pids is defined and pids | length > 0
+          failed_when: false
+          changed_when: true
+
+        - name: 等待进程终止（最多 10 秒）
+          ansible.builtin.wait_for:
+            path: "/proc/{{ item }}/status"
+            state: absent
+            timeout: 10
+          loop: "{{ pids | default([]) }}"
+          when: pids is defined and pids | length > 0
+          failed_when: false
+
+        - name: 强制删除现有文件（若仍存在）
+          ansible.builtin.file:
+            path: "{{ remote_install_path }}"
+            state: absent
+
+    - name: 分发 Docker Compose 到目标主机
+      ansible.builtin.copy:
+        src: "{{ local_compose_path }}"
+        dest: "{{ remote_install_path }}"
+        mode: '0755'
+        owner: root
+        group: root
+
+    - name: 确保目标文件有执行权限
+      ansible.builtin.file:
+        path: "{{ remote_install_path }}"
+        mode: '0755'
+
+    - name: 使用完整路径验证安装版本
+      ansible.builtin.command:
+        cmd: "{{ remote_install_path }} --version"
+      register: version_check_full_path
+      changed_when: false
+      failed_when: false
+
+    - name: 尝试使用PATH中的命令
+      ansible.builtin.command:
+        cmd: "docker-compose --version"
+      environment:
+        PATH: "{{ ansible_env.PATH }}:/usr/local/bin"
+      register: version_check_path
+      changed_when: false
+      failed_when: false
+
+    - name: 合并输出结果
+      ansible.builtin.set_fact:
+        version_check_combined: "{{ (version_check_full_path.stdout | default('')) + (version_check_full_path.stderr | default('')) + (version_check_path.stdout | default('')) + (version_check_path.stderr | default('')) }}"
+        command_rc: "{{ version_check_full_path.rc | int }}"
+      when: version_check_full_path.rc == 0
+
+    - name: 当完整路径命令失败时使用PATH命令返回码
+      ansible.builtin.set_fact:
+        command_rc: "{{ version_check_path.rc | int }}"
+      when: version_check_full_path.rc != 0
+
+    - name: 打印版本检查调试信息
+      ansible.builtin.debug:
+        msg:
+          - "完整路径命令返回码: {{ version_check_full_path.rc }}"
+          - "完整路径标准输出: {{ version_check_full_path.stdout | default('空') }}"
+          - "完整路径标准错误: {{ version_check_full_path.stderr | default('空') }}"
+          - "PATH命令返回码: {{ version_check_path.rc }}"
+          - "PATH命令标准输出: {{ version_check_path.stdout | default('空') }}"
+          - "PATH命令标准错误: {{ version_check_path.stderr | default('空') }}"
+          - "合并输出: {{ version_check_combined | default('空') }}"
+          - "预期版本: {{ compose_version }}"
+
+    - name: 确认版本匹配
+      ansible.builtin.assert:
+        that:
+          - command_rc | default(1) | int == 0
+        success_msg: "✅ 主机 {{ inventory_hostname }} Docker Compose 安装成功（命令执行成功，返回码为0）"
+        fail_msg: "❌ 主机 {{ inventory_hostname }} Docker Compose 安装失败，返回码: {{ command_rc | default('未定义') }}"

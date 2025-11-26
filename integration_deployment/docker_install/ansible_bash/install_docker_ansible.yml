@@ -1,0 +1,306 @@
+- name: Install Docker (data directory /data/docker_home)
+  hosts: install_docker_servers
+  gather_facts: yes
+  become: yes
+
+  vars:
+    docker_version: "24.0.6"
+    docker_tgz_path: "../docker_package/docker-{{ docker_version }}.tgz"
+    remote_temp_dir: "/tmp/docker_install"
+    install_dir: "/usr/bin"
+    docker_data_dir: "/data/docker_home"
+    binaries:
+      - docker
+      - dockerd
+      - containerd
+      - containerd-shim-runc-v2
+      - ctr
+      - runc
+      - docker-proxy
+
+  tasks:
+    ###########################################################################
+    # Pre-check: local installation package + target host environment validation
+    ###########################################################################
+    - name: Check if local Docker offline package exists
+      delegate_to: localhost
+      ansible.builtin.stat:
+        path: "{{ docker_tgz_path }}"
+      register: tgz_check
+      failed_when: not tgz_check.stat.exists
+      tags: check
+
+    - name: Check target host /opt directory permissions (ensure subdirectory can be created)
+      ansible.builtin.stat:
+        path: "/opt"
+      register: opt_dir_check
+      failed_when: 
+        - not opt_dir_check.stat.isdir or not opt_dir_check.stat.writeable
+        - opt_dir_check.stat.wusr != true
+      ignore_errors: yes
+
+    ###########################################################################
+    # Temporary directory creation: enhanced stability, add validation
+    ###########################################################################
+    - name: Create parent temporary directory (/opt/tmp)
+      ansible.builtin.file:
+        path: "/opt/tmp"
+        state: directory
+        mode: '0755'
+        force: yes
+      register: parent_dir_result
+      failed_when: parent_dir_result.failed
+
+    - name: Create remote temporary directory (core optimization)
+      ansible.builtin.file:
+        path: "{{ remote_temp_dir }}"
+        state: directory
+        mode: '0755'
+        recurse: yes
+        force: yes
+      register: temp_dir_result
+      failed_when: temp_dir_result.failed
+
+    - name: Verify temporary directory creation success
+      ansible.builtin.shell: "test -d {{ remote_temp_dir }} && echo 'Directory exists' || echo 'Directory does not exist'"
+      register: temp_dir_check
+      changed_when: false
+      failed_when: "'does not exist' in temp_dir_check.stdout"
+      ignore_errors: yes
+
+    ###########################################################################
+    # Original core installation process (maintain functionality)
+    ###########################################################################
+    - name: Create Docker data directory
+      ansible.builtin.file:
+        path: "{{ docker_data_dir }}"
+        state: directory
+        mode: '0700'
+        recurse: yes
+
+    - name: Create docker user group
+      ansible.builtin.group:
+        name: docker
+        state: present
+
+    - name: Upload Docker offline package to target host
+      ansible.builtin.copy:
+        src: "{{ docker_tgz_path }}"
+        dest: "{{ remote_temp_dir }}/docker.tgz"
+        mode: '0644'
+
+    - name: Extract Docker installation package (pre-directory validated)
+      ansible.builtin.unarchive:
+        src: "{{ remote_temp_dir }}/docker.tgz"
+        dest: "{{ remote_temp_dir }}"
+        remote_src: yes
+        creates: "{{ remote_temp_dir }}/docker"
+
+    - name: Copy Docker binary files to installation directory
+      ansible.builtin.copy:
+        src: "{{ remote_temp_dir }}/docker/{{ item }}"
+        dest: "{{ install_dir }}/{{ item }}"
+        mode: '0755'
+        remote_src: yes
+      loop: "{{ binaries }}"
+
+    - name: Create containerd configuration directory
+      ansible.builtin.file:
+        path: /etc/containerd
+        state: directory
+        mode: '0755'
+
+    - name: Generate containerd default configuration
+      ansible.builtin.command: containerd config default
+      register: containerd_default
+      changed_when: false
+
+    - name: Fix containerd data directory configuration
+      ansible.builtin.copy:
+        content: "{{ containerd_default.stdout | regex_replace('root = \"/var/lib/containerd\"', 'root = \"' + docker_data_dir + '/containerd\"') | regex_replace('(\\[plugins.\"io.containerd.runc.v2\"\\]\\n.*\\n.*\\n)(.*)', '\\1            runtime_root = \"' + docker_data_dir + '/runc\"') }}"
+        dest: /etc/containerd/config.toml
+        mode: '0644'
+
+    - name: Create Docker configuration directory
+      ansible.builtin.file:
+        path: /etc/docker
+        state: directory
+        mode: '0755'
+
+    - name: Configure Docker data directory and log parameters
+      ansible.builtin.copy:
+        content: |
+          {
+            "data-root": "{{ docker_data_dir }}",
+            "log-driver": "json-file",
+            "log-opts": {
+              "max-size": "100m",
+              "max-file": "5"
+            },
+            "storage-driver": "overlay2"
+          }
+        dest: /etc/docker/daemon.json
+        mode: '0644'
+
+    - name: Configure containerd system service
+      ansible.builtin.copy:
+        content: |
+          [Unit]
+          Description=containerd container runtime
+          After=network.target
+
+          [Service]
+          ExecStartPre=-/sbin/modprobe overlay
+          ExecStart={{ install_dir }}/containerd --config /etc/containerd/config.toml
+          Delegate=yes
+          KillMode=process
+          LimitNOFILE=1048576
+          LimitNPROC=infinity
+          LimitCORE=infinity
+          TasksMax=infinity
+          Restart=always
+          RestartSec=5
+
+          [Install]
+          WantedBy=multi-user.target
+        dest: /etc/systemd/system/containerd.service
+        mode: '0644'
+
+    - name: Configure docker.socket service
+      ansible.builtin.copy:
+        content: |
+          [Unit]
+          Description=Docker Socket for the API
+          PartOf=docker.service
+
+          [Socket]
+          ListenStream=/var/run/docker.sock
+          SocketMode=0660
+          SocketUser=root
+          SocketGroup=docker
+
+          [Install]
+          WantedBy=sockets.target
+        dest: /etc/systemd/system/docker.socket
+        mode: '0644'
+
+    - name: Configure docker system service
+      ansible.builtin.copy:
+        content: |
+          [Unit]
+          Description=Docker Application Container Engine
+          After=network-online.target firewalld.service containerd.service docker.socket
+          Wants=network-online.target
+          Requires=containerd.service docker.socket
+
+          [Service]
+          Type=notify
+          ExecStart={{ install_dir }}/dockerd
+          ExecReload=/bin/kill -s HUP $MAINPID
+          TimeoutSec=0
+          RestartSec=5
+          Restart=always
+          StartLimitBurst=3
+          StartLimitInterval=60s
+          LimitNOFILE=infinity
+          LimitNPROC=infinity
+          LimitCORE=infinity
+          TasksMax=infinity
+          Delegate=yes
+          KillMode=process
+
+          [Install]
+          WantedBy=multi-user.target
+        dest: /etc/systemd/system/docker.service
+        mode: '0644'
+
+    ###########################################################################
+    # Service startup and verification (enhanced fault tolerance)
+    ###########################################################################
+    - name: Load overlay kernel module
+      ansible.builtin.command: modprobe overlay
+      register: modprobe_result
+      changed_when: "'Module overlay is already loaded' not in modprobe_result.stderr"
+      failed_when: modprobe_result.rc != 0 and "'Module overlay is already loaded' not in modprobe_result.stderr"
+
+    - name: Reload systemd configuration
+      ansible.builtin.systemd:
+        daemon_reload: yes
+
+    - name: Start and enable containerd service
+      ansible.builtin.systemd:
+        name: containerd
+        state: started
+        enabled: yes
+      register: containerd_start
+      retries: 3
+      delay: 5
+      until: containerd_start is succeeded
+
+    - name: Wait for containerd service to be ready
+      ansible.builtin.wait_for:
+        path: /run/containerd/containerd.sock
+        state: present
+        timeout: 30
+      failed_when: false
+
+    - name: Start and enable docker.socket service
+      ansible.builtin.systemd:
+        name: docker.socket
+        state: started
+        enabled: yes
+
+    - name: Wait for docker.socket to be ready
+      ansible.builtin.wait_for:
+        path: /var/run/docker.sock
+        state: present
+        timeout: 10
+
+    - name: Start and enable docker service
+      ansible.builtin.systemd:
+        name: docker
+        state: started
+        enabled: yes
+      register: docker_start
+      retries: 3
+      delay: 5
+      until: docker_start is succeeded
+
+    ###########################################################################
+    # Installation result verification (detailed validation logic)
+    ###########################################################################
+    - name: Verify Docker service running status
+      ansible.builtin.command: docker info
+      register: docker_check
+      retries: 5
+      delay: 5
+      until: docker_check is succeeded
+      changed_when: false
+
+    - name: Verify Docker data directory configuration is correct
+      ansible.builtin.command: docker info --format '{{ "{{" }} .DockerRootDir {{ "}}" }}'
+      register: root_dir_check
+      failed_when: root_dir_check.stdout != docker_data_dir
+      changed_when: false
+
+    - name: Verify Docker version
+      ansible.builtin.command: docker --version
+      register: docker_version_check
+      failed_when: docker_version not in docker_version_check.stdout
+      changed_when: false
+
+    ###########################################################################
+    # Clean up temporary files + output final results
+    ###########################################################################
+    - name: Clean up remote temporary directory
+      ansible.builtin.file:
+        path: "{{ remote_temp_dir }}"
+        state: absent
+
+    - name: Output installation success information
+      ansible.builtin.debug:
+        msg: |
+          Docker installation completed successfully on {{ inventory_hostname }} ({{ ansible_host }})
+          Version: {{ docker_version }}
+          Data Directory: {{ docker_data_dir }}
+          Service Status: Started and enabled for boot

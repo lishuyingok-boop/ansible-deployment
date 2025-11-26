@@ -1,0 +1,14 @@
+version: '3.8'
+services:
+  micro-yoco-service:
+    container_name: micro-yoco-service
+    image: k8s-t0.tencentcloudcr.com/aits/aits-prod/micro-yoco-service:{{ STAND_MYS_BUILD_NUMBER }}
+    environment:
+      - TZ=Asia/Shanghai
+      - SW_LOGGING_DIR={{ log_dir | default('/data/logs') }}
+    ports:
+      - "8866:8866"
+    volumes:
+      - {{ log_dir | default('/data/logs') }}:/data/logs
+      - /etc/localtime:/etc/localtime
+    restart: unless-stopped

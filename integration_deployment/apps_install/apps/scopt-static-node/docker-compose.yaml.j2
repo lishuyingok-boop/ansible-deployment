@@ -1,0 +1,20 @@
+version: '3.8'
+services:
+  scopt-static-node:
+    container_name: scopt-static-node
+    image: k8s-t0.tencentcloudcr.com/aits/aits-prod/scopt-static-node:{{ SCOPT_SSN_BUILD_NUMBER }}
+    privileged: true  # 赋予容器更高权限
+    ulimits:
+      nproc: 65535  # 允许更多进程
+      nofile:
+        soft: 65535
+        hard: 65535
+    environment:
+      TZ: Asia/Shanghai
+      SW_LOGGING_DIR: {{ log_dir | default('/data/logs') }}
+    ports:
+      - "5004:5004"
+    volumes:
+      - {{ log_dir | default('/data/logs') }}:/data/logs
+    command: ["python", "static_node_main.py"]
+    restart: unless-stopped

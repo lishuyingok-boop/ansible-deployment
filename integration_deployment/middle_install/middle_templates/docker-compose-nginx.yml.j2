@@ -1,0 +1,26 @@
+version: '3.8'
+services:
+  nginx:
+    image: k8s-t0.tencentcloudcr.com/k8s/nginx:1.26
+    container_name: nginx
+    restart: always
+    ports:
+      - "{{ nginx_ports | default('80:80') }}"
+      - "{{ nginx_ssl_ports | default('443:443') }}"
+    volumes:
+      - {{ nginx_conf_path | default('/data/apps/nginx/conf') }}:/etc/nginx/conf.d:ro
+      - {{ nginx_log_path | default('/data/apps/nginx/logs') }}:/var/log/nginx
+      - {{ nginx_html_path | default('/data/apps/nginx/html') }}:/usr/share/nginx/html
+    networks:
+      - default
+    environment:
+      - TZ=Asia/Shanghai
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+networks:
+  default:
+    driver: bridge

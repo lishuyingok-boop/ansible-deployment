@@ -1,0 +1,16 @@
+version: '3.8'
+services: 
+ data-intergraion-os:
+    container_name: data-intergraion-os
+    image: k8s-t0.tencentcloudcr.com/aits/aits-prod/data-intergration-os:{{ STAND_DIO_BUILD_NUMBER }}
+    environment:
+      - TZ=Asia/Shanghai
+      - SW_LOGGING_DIR={{ log_dir | default('/data/logs') }}
+    ports:
+      - "9988:3410"
+      - "9977:9977"
+      - "8823:8823"
+    volumes:
+      - {{ log_dir | default('/data/logs') }}:/data/logs
+      - /etc/localtime:/etc/localtime
+    restart: unless-stopped

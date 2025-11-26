@@ -1,0 +1,299 @@
+---
+- name: 部署并导入Nacos配置文件
+  hosts: nacos_cluster  # 部署到集群节点（包含主节点和其他节点）
+  gather_facts: yes
+  become: yes
+  vars:
+    nacos_config_source: "{{ playbook_dir }}/middle_nacos_conf"  # 本地配置文件目录
+    script_source: "{{ playbook_dir }}/import_nacos.sh"
+    enhanced_script_source: "{{ playbook_dir }}/import_nacos_enhanced.sh"
+    config_source: "{{ playbook_dir }}/nacos.cfg"
+    target_dir: "/opt/nacos-import"  # 远程节点目标目录
+
+  tasks:
+    # 1. 本地配置目录存在性检查（在控制节点执行）
+    - name: 检查本地配置目录是否存在
+      stat:
+        path: "{{ nacos_config_source }}"
+      register: nacos_config_dir_stat
+      delegate_to: localhost  # 控制节点执行检查
+
+    - name: 错误：本地配置目录不存在
+      fail:
+        msg: "本地配置目录 {{ nacos_config_source }} 不存在，请检查路径是否正确！"
+      when: not nacos_config_dir_stat.stat.isdir | default(false)
+
+    # 2. 查找本地配置文件（支持yaml/yml，递归查找）
+    - name: 查找本地所有配置文件
+      find:
+        paths: "{{ nacos_config_source }}"
+        patterns: ["*.yaml", "*.yml"]  # 修复为列表格式，确保正确匹配
+        file_type: file
+        recurse: yes  # 支持子目录文件
+      register: config_files
+      delegate_to: localhost  # 控制节点执行查找
+      when: nacos_config_dir_stat.stat.isdir
+
+    - name: 警告：未找到配置文件
+      debug:
+        msg: "未在 {{ nacos_config_source }} 目录下找到任何.yaml或.yml文件，后续复制步骤将跳过！"
+      when: config_files.files | length == 0
+
+    # 3. 远程节点环境准备
+    - name: 创建远程目标目录
+      file:
+        path: "{{ target_dir }}"
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+
+    - name: 创建远程配置文件子目录
+      file:
+        path: "{{ target_dir }}/middle_nacos_conf"
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+
+    # 4. 复制核心文件到远程节点
+    - name: 复制标准导入脚本
+      copy:
+        src: "{{ script_source }}"
+        dest: "{{ target_dir }}/import_nacos.sh"
+        mode: '0755'
+        owner: root
+        group: root
+
+    - name: 复制增强版导入脚本（如需）
+      copy:
+        src: "{{ enhanced_script_source }}"
+        dest: "{{ target_dir }}/import_nacos_enhanced.sh"
+        mode: '0755'
+        owner: root
+        group: root
+      when: enhanced_script | default(false)
+
+    - name: 复制Nacos连接配置文件
+      copy:
+        src: "{{ config_source }}"
+        dest: "{{ target_dir }}/nacos.cfg"
+        mode: '0644'
+        owner: root
+        group: root
+
+    # 5. 复制配置文件到远程节点（仅当存在文件时）
+    - name: 复制本地配置文件到远程节点
+      copy:
+        src: "{{ item.path }}"
+        dest: "{{ target_dir }}/middle_nacos_conf/{{ item.path | basename }}"
+        mode: '0644'
+        owner: root
+        group: root
+      loop: "{{ config_files.files }}"
+      when: config_files.files | length > 0
+      register: copy_results
+      become: yes
+      become_user: root
+      ignore_errors: yes
+      
+    - name: 显示复制结果详情
+      debug:
+        msg: "复制文件 {{ item.src }} 到 {{ item.dest }} - 状态: {{ '成功' if item is defined and item.changed else '失败' }}"
+      loop: "{{ copy_results.results }}"
+      when: config_files.files | length > 0
+    
+    - name: 复制失败时的备选方案 - 复制整个目录
+      copy:
+        src: "{{ nacos_config_source }}"
+        dest: "{{ target_dir }}/"
+        mode: '0755'
+        owner: root
+        group: root
+        directory_mode: '0755'
+      when: config_files.files | length > 0 and (copy_results is failed or copy_results.results | selectattr('failed', 'equalto', true) | list | length > 0)
+      register: directory_copy_result
+      
+    - name: 显示备选复制方案结果
+      debug:
+        msg: "备选方案 - 复制整个目录: {{ '成功' if directory_copy_result is succeeded and directory_copy_result.changed else '失败' }}"
+      when: config_files.files | length > 0 and (copy_results is failed or copy_results.results | selectattr('failed', 'equalto', true) | list | length > 0)
+
+    # 6. 脚本格式与权限校验
+    - name: 验证标准脚本格式
+      shell: "file {{ target_dir }}/import_nacos.sh"
+      register: standard_script_check
+      changed_when: false
+
+    - name: 显示标准脚本格式检查结果
+      debug:
+        var: standard_script_check.stdout
+      when: not enhanced_script | default(false)
+
+    - name: 验证增强版脚本格式（如需）
+      shell: "file {{ target_dir }}/import_nacos_enhanced.sh"
+      register: enhanced_script_check
+      changed_when: false
+      when: enhanced_script | default(false)
+
+    - name: 显示增强版脚本格式检查结果
+      debug:
+        var: enhanced_script_check.stdout
+      when: enhanced_script | default(false)
+
+    # 7. 执行导入脚本
+    - name: 执行标准Nacos配置导入脚本
+      command: "bash {{ target_dir }}/import_nacos.sh"
+      args:
+        chdir: "{{ target_dir }}"
+      environment:
+        NACOS_USER: "{{ nacos_user | default('nacos') }}"
+        NACOS_PASSWORD: "{{ nacos_pass | default('nacos') }}"
+      register: import_result
+      failed_when: false
+      timeout: 300  # 5分钟超时
+      when: not enhanced_script | default(false) and config_files.files | length > 0
+
+    - name: 执行增强版Nacos配置导入脚本
+      command: "bash {{ target_dir }}/import_nacos_enhanced.sh"
+      args:
+        chdir: "{{ target_dir }}"
+      register: enhanced_import_result
+      failed_when: false
+      timeout: 300
+      when: enhanced_script | default(false) and config_files.files | length > 0
+
+    # 8. 执行结果展示
+    - name: 显示标准脚本执行结果
+      debug:
+        msg: |
+          执行命令: {{ import_result.cmd }}
+          返回码: {{ import_result.rc }}
+          执行结果: {{ '成功' if import_result.rc == 0 else '失败' }}
+          标准输出: {{ import_result.stdout | default('无') }}
+          错误输出: {{ import_result.stderr | default('无') }}
+      when: not enhanced_script | default(false) and config_files.files | length > 0
+
+    - name: 显示增强版脚本执行结果
+      debug:
+        msg: |
+          执行命令: {{ enhanced_import_result.cmd }}
+          返回码: {{ enhanced_import_result.rc }}
+          执行结果: {{ '成功' if enhanced_import_result.rc == 0 else '失败' }}
+          标准输出: {{ enhanced_import_result.stdout | default('无') }}
+          错误输出: {{ enhanced_import_result.stderr | default('无') }}
+      when: enhanced_script | default(false) and config_files.files | length > 0
+
+    # 9. 日志保存
+    - name: 保存标准脚本执行日志
+      copy:
+        content: |
+          ==============================================
+          Nacos配置导入日志（标准版）
+          执行时间: {{ ansible_date_time.iso8601 }}
+          目标节点: {{ inventory_hostname }}
+          脚本路径: {{ target_dir }}/import_nacos.sh
+          返回码: {{ import_result.rc }}
+          
+          标准输出:
+          {{ import_result.stdout | default('无') }}
+          
+          错误输出:
+          {{ import_result.stderr | default('无') }}
+          ==============================================
+        dest: "{{ target_dir }}/import_log_{{ ansible_date_time.date }}.txt"
+        mode: '0644'
+      when: not enhanced_script | default(false) and config_files.files | length > 0
+
+    - name: 保存增强版脚本执行日志
+      copy:
+        content: |
+          ==============================================
+          Nacos配置导入日志（增强版）
+          执行时间: {{ ansible_date_time.iso8601 }}
+          目标节点: {{ inventory_hostname }}
+          脚本路径: {{ target_dir }}/import_nacos_enhanced.sh
+          返回码: {{ enhanced_import_result.rc }}
+          
+          标准输出:
+          {{ enhanced_import_result.stdout | default('无') }}
+          
+          错误输出:
+          {{ enhanced_import_result.stderr | default('无') }}
+          ==============================================
+        dest: "{{ target_dir }}/enhanced_import_log_{{ ansible_date_time.date }}.txt"
+        mode: '0644'
+      when: enhanced_script | default(false) and config_files.files | length > 0
+
+    # 10. Nacos服务健康检查
+    - name: 检查Nacos服务连通性
+      uri:
+        url: "http://localhost:8848/nacos/v1/console/health/readiness"
+        method: GET
+        status_code: 200
+      register: nacos_health
+      failed_when: false
+      timeout: 30
+
+    - name: 显示Nacos健康检查结果
+      debug:
+        msg: |
+          Nacos服务状态: {{ '健康' if nacos_health.status == 200 else '异常' }}
+          检查URL: http://localhost:8848/nacos/v1/console/health/readiness
+          HTTP状态码: {{ nacos_health.status | default('未知') }}
+
+    # 11. 配置文件统计和验证
+    - name: 列出远程节点配置文件详情
+      shell: "ls -la {{ target_dir }}/middle_nacos_conf/ 2>/dev/null || echo '目录不存在或无权限'"
+      register: remote_files_list
+      changed_when: false
+    
+    - name: 统计远程节点配置文件数量
+      shell: "ls -1 {{ target_dir }}/middle_nacos_conf/*.yaml {{ target_dir }}/middle_nacos_conf/*.yml 2>/dev/null | wc -l"
+      register: remote_file_count
+      changed_when: false
+
+    - name: 显示配置文件统计信息
+      debug:
+        msg: |
+          远程配置目录: {{ target_dir }}/middle_nacos_conf/
+          成功传输的配置文件数量: {{ remote_file_count.stdout }}
+          远程目录文件列表: {{ remote_files_list.stdout }}
+    
+    - name: 验证每个配置文件是否存在
+      shell: "if [ -f '{{ target_dir }}/middle_nacos_conf/{{ item.path | basename }}' ]; then echo '存在'; else echo '不存在'; fi"
+      args:
+        warn: false
+      register: file_existence
+      loop: "{{ config_files.files }}"
+      when: config_files.files | length > 0
+    
+    - name: 显示文件验证结果
+      debug:
+        msg: "文件 {{ item.item.path | basename }} 在远程主机上{{ '存在' if item.stdout == '存在' else '不存在' }}"
+      loop: "{{ file_existence.results }}"
+      when: config_files.files | length > 0
+
+    # 12. 故障处理
+    - name: 标准脚本执行失败提示
+      fail:
+        msg: |
+          配置导入失败！返回码: {{ import_result.rc }}
+          详细日志: {{ target_dir }}/import_log_{{ ansible_date_time.date }}.txt
+          建议:
+          1. 检查Nacos服务是否运行
+          2. 验证nacos.cfg中的用户名/密码
+          3. 查看日志文件排查具体错误
+      when: not enhanced_script | default(false) and config_files.files | length > 0 and import_result.rc != 0
+
+    - name: 增强版脚本执行失败提示
+      fail:
+        msg: |
+          配置导入失败！返回码: {{ enhanced_import_result.rc }}
+          详细日志: {{ target_dir }}/enhanced_import_log_{{ ansible_date_time.date }}.txt
+      when: enhanced_script | default(false) and config_files.files | length > 0 and enhanced_import_result.rc != 0
+
+    - name: 无配置文件时的提示
+      debug:
+        msg: "未检测到配置文件，跳过导入步骤。请在 {{ nacos_config_source }} 目录下放置.yaml或.yml文件后重试。"
+      when: config_files.files | length == 0

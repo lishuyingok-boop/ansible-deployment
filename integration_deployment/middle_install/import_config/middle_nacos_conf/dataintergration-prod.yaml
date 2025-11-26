@@ -1,0 +1,246 @@
+logging:
+  level:
+    root: INFO
+  appender: file
+  file:
+    path: /data/logs
+    max-size: 1GB
+    max-history: 7
+    total-size-cap: 100GB
+  
+
+initPreCrossIds: ""
+oldConfigCenterUrl: https://13.148.129.13:9000/api/eoccrossing/sync
+syncSwitch: true
+redisSwitch: false
+sendBigDataSwitch: true
+prop:
+  bucket: irn-holo
+  monitorDetectLocation: 0
+  kafkatopicstate: _prod
+  scanWhiteListInterval: 3000
+
+minio:
+  endpoint: http://13.148.129.12:6001/
+  accessKey: irn-holo-mgr
+  secretKey: irn-hasdfasdfasdf!!234234olo
+  # 下载地址
+  http-url: http://13.148.129.12:6001/
+  imgSize: 10485760
+  fileSize: 104857600
+
+#data:
+#  intergration:
+#    dahua:
+#      domain: http://139.9.243.63
+#      port: 8314
+#      userName: system
+#      password: Admin@123
+#    yushi:
+#      domain: http://10.242.0.221
+#      port: 8088
+#      userName: loadmin
+#      password: Yushi_123
+
+#open:
+#  api:
+#    common:
+#      key:
+#        is-check-sign: false
+#        publicKey: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwdK0le7UypaYWEWBoQkGTpu2nlYnM+iX8pa7Gz9neSnANfcuxrMgmmXrG+Dw6f3OQpiHl4mbKelyVjJTBLh4cvo1am2OSZvBjefZNshphx4ctBtx6BpGIRwlTvJRsjajMCY3RyF6px+Ehz0zeDBf7w2M6GZnSv2YhPp2YIZZo/01GYVJ4RgzzfkEEKyC+96+shqANHVOaiiG4byMJL8zv9q3kshSNCA1NT8r7toq8wPYhUKwCas/i5GauyRCIX+KhCpD9+/HTkFmr0PUWoNIZ61lRpTMbiTfDWU/5tJ3UPwdk6oVM3ZwkLoBAO8HXHvPk6avCupXq63u4wGrn30eiwIDAQAB
+#        privateKey: MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDB0rSV7tTKlphYRYGhCQZOm7aeVicz6JfylrsbP2d5KcA19y7GsyCaZesb4PDp/c5CmIeXiZsp6XJWMlMEuHhy+jVqbY5Jm8GN59k2yGmHHhy0G3HoGkYhHCVO8lGyNqMwJjdHIXqnH4SHPTN4MF/vDYzoZmdK/ZiE+nZghlmj/TUZhUnhGDPN+QQQrIL73r6yGoA0dU5qKIbhvIwkvzO/2reSyFI0IDU1Pyvu2irzA9iFQrAJqz+LkZq7JEIhf4qEKkP378dOQWavQ9Rag0hnrWVGlMxuJN8NZT/m0ndQ/B2TqhUzdnCQugEA7wdce8+Tpq8K6lerre7jAauffR6LAgMBAAECggEBAIv3vF9V5KcUD5oXP6BqIvrbagp3zsGmoywVe7MWm4OdCeguw8HME6xME3fDflaL6cqf2bMuNTYUFnR2zQroqFrno3FjAlDXwPPYTT1JhyODNFlARIbHioNYjvyu8x5OZJRd1KdyXt+XXB5JrQSLcovwbiRZ5xf5gI3vTVMxUkSgTxf2P2smaXLZ2k6epSlvFr8u+SJaGOgjKCvbGf+jXyL0L8kntukNLocnSXU3sfFmAmd87DxPFdXAFDnS09tWOcjHfIZmwjHMX3qVP/2jj1DWOjIW0Ow/VRegbYTpLmSQTMcOUaFRprvwd0ZKaZ0aQMNPqPrqkHzrfQsnfjxY+akCgYEA+vbt40rIBDsN5HCPGbyDBU0/+A3wsGh4nqvY9JKACaMpg/FvyMz37GpL8AOMy/mUCVXjVyMoNUFZf/fEhMblBuYQBmgMVk1IQaVESvUlZ33Vgot0TU8YHY2Hpk541e3vKL0X0X6XLgS6CZ63cMx04uZxoFEWlJJm/qqLru3MQp8CgYEAxbZFVgnQ9XTQlHHgpUiS/R7qHo5joBDzlF+m29CYplI5nJUmntoChnHZ6RBoiPW58A3NJOlfIL6J2+Mwwd6kHWD2DSwVDRfk7Hb5Dw6o+tOf+In+zuPZtopr6L7oiKQtwXtGV88ZhDdqX9z5ge9EYP4Psd0Mfchv5vkJENreqJUCgYEAw8easTQHcXV4UvuURymOtLYc7zBA0f3OC0pYiAM5q0sD+hCBeg6cYmxSLT03u3BKEjZUkge1OEZwwanSPxrCVG1plvXYmgLUGZIKAsfXlDLQO3T7F8xaLcPZTN3u2kUxy4Aocp/k5Ft/nj2ZMX/ut4u6nKxlhyXm/0igi6irLlUCgYAWpalNkLRJ2Yam6mB0Llr/+ZGRzHem9yofndFMLpm9u39z6zXQTmKpqdLvOnzu607QK5SLHNxTsN+zu1NzcaBU6S1mFt2WcV08pOgkjGZYzPLvEkeIxVrD6RkxQOT7+epv1kIZftSKa5qYvoQqGRE5FwEPO6XZpqMCzxX1w0xr/QKBgDeom9MiI9a125jr/n9ghSWfvaxCXgPrdojr8QZrlo028iT711ND8QUwCbb9GDr+pyXesANCm78zhdltfeNFimEUktyS0F8Li2+GbYjTvLNXtwxTKZcOXRR+MC5bMHq4hY/+71NhnGazy3yidHn0doReezqGvkotJuRJSr+l1qmU
+
+custom:
+  redis:
+    primary:
+      host: 13.148.129.138
+      port: 6379
+      database: 0
+      password: aitsCPD@
+      timeout: 5000      #访问超时时间
+      mode: single
+      pool:
+        slaveConnectionPoolSize: 32   #应用与每个 Redis 从节点之间的连接池最大容量（若有 N 个从节点，理论上最多创建 32*N 个连接）。
+        idleConnectionTimeout: 10000
+        connectionMinimumIdleSize: 24   #控制最小空闲连接数
+        connectionPoolSize: 64  # 部分客户端（如 Redisson）中，此参数可能作为默认连接池大小，若与主从连接池参数冲突，通常以更具体的 master/slave 配置为准。
+        retryAttempts: 0
+        retryInterval: 1500
+    second:
+      host: 127.0.0.1 # 哨兵模式下该配置不生效
+      port: 6379
+      database: 0
+      password: MyRedis2023#
+      timeout: 5000      #访问超时时间
+      mode: sentinel
+      pool:
+        slaveConnectionPoolSize: 32   #应用与每个 Redis 从节点之间的连接池最大容量（若有 N 个从节点，理论上最多创建 32*N 个连接）。
+        idleConnectionTimeout: 10000
+        connectionMinimumIdleSize: 24   #控制最小空闲连接数
+        connectionPoolSize: 64  # 部分客户端（如 Redisson）中，此参数可能作为默认连接池大小，若与主从连接池参数冲突，通常以更具体的 master/slave 配置为准。
+        retryAttempts: 0
+        retryInterval: 1500
+      sentinel:
+        master: mymaster # 哨兵监控的主节点名称
+        nodes:
+          - 13.148.129.119:26379
+          - 13.148.129.120:26379
+          - 13.148.129.121:26379
+
+spring:
+  kafka:
+    bootstrap-servers:
+      - 13.148.129.51:9092
+      - 13.148.129.52:9092
+      - 13.148.129.53:9092
+    producer: # 生产者配置
+      retries: 3 # 设置大于0的值，则客户端会将发送失败的记录重新发送
+      batch-size: 16384 #16K
+      buffer-memory: 33554432 #32M
+      acks: 1
+      # 指定消息key和消息体的编解码方式
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      group-id: dataIntergration # 消费者组
+      enable-auto-commit: false # 关闭自动提交
+      auto-offset-reset: earliest # 当各分区下有已提交的offset时，从提交的offset开始消费；无提交的offset时，从头开始消费
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: manual_immediate
+      missing-topics-fatal: false # 无topic不报错
+
+tcpconfig:
+  runServer: true
+  port: 3410
+  connectTimeout: 3000
+  readTimeout: 5000
+  bossGroupSize: 2
+  workGroupSize: 2
+  readIdleTime: 100
+  writeIdleTime: 0
+  allIdleTime: 0
+  needHeart: false
+  requestQueueSchedulePeriod: 5
+  requestExpire: 300
+  sessionSchedulePeriod: 30
+  sessionExpire: 150
+  ipWhiteList: []
+
+handler-data-switch:
+  crossAlarmHandler: false
+  crossOverFlowHandler: false
+  detectorStatusHandler: true
+  entryMonitorFlowCycleHandler: false
+  entryMonitorFlowTriggerHandler: false
+  lineBallHandler: false
+  monitorDataHandler: false
+  pedestrianHandler: false
+  pedestrianLightHandler: false
+  stopLinePassHandler: false
+  trafficFlowDirectionHandler: false
+  zebraCrossDataHandler: false
+  abnormalStopHandler: false
+  picLogSwitch: false
+
+dynamictp:
+  enabled: true                               # 是否启用 dynamictp，默认true
+  enabledCollect: true                        # 是否开启监控指标采集，默认true
+  collectorTypes: logging          # 监控数据采集器类型（logging | micrometer | internal_logging | JMX），默认micrometer
+  logPath: /data/logs/data-intergration-os/taskExecutor/  # 监控日志数据路径，默认 ${user.home}/logs，采集类型非logging不用配置
+  monitorInterval: 5                          # 监控时间间隔（报警检测、指标采集），默认5s
+  
+  # 告警渠道
+  platforms:                                  # 通知报警平台配置
+    - platform: email
+      platformId: 4
+      receivers: caianqi@aipark.com   # 收件人邮箱，多个用逗号隔开
+  
+  # 全局配置    
+  globalExecutorProps:                        # 线程池配置 > 全局配置 > 字段默认值
+    rejectedHandlerType: CallerRunsPolicy
+    queueType: VariableLinkedBlockingQueue
+    waitForTasksToCompleteOnShutdown: true
+    awaitTerminationSeconds: 3
+    taskWrapperNames: ["swTrace", "ttl", "mdc"]
+    queueTimeout: 300
+    runTimeout: 300
+    notifyItems:                     # 报警项，不配置自动会按默认值配置（变更通知、容量报警、活性报警、拒绝报警、任务超时报警）
+      - type: change                 # 线程池核心参数变更通知
+        silencePeriod: 120           # 通知静默时间（单位：s），默认值1，0表示不静默
+
+      - type: capacity               # 队列容量使用率，报警项类型，查看源码 NotifyTypeEnum枚举类
+        threshold: 80                # 报警阈值，意思是队列使用率达到70%告警；默认值=70
+        count: 2                     # 在一个统计周期内，如果触发阈值的数量达到 count，则触发报警；默认值=1
+        period: 30                   # 报警统计周期（单位：s），默认值=120
+        silencePeriod: 0             # 报警静默时间（单位：s），0表示不静默，默认值=120
+
+      - type: liveness               # 线程池活性
+        threshold: 80                # 报警阈值，意思是活性达到70%告警；默认值=70
+        count: 3                     # 在一个统计周期内，如果触发阈值的数量达到 count，则触发报警；默认值=1
+        period: 30                   # 报警统计周期（单位：s），默认值=120
+        silencePeriod: 0             # 报警静默时间（单位：s），0表示不静默；默认值=120
+
+      - type: reject                 # 触发任务拒绝告警
+        count: 1                     # 在一个统计周期内，如果触发拒绝策略次数达到 count，则触发报警；默认值=1
+        period: 30                   # 报警统计周期（单位：s），默认值=120
+        silencePeriod: 0             # 报警静默时间（单位：s），0表示不静默；默认值=120
+
+      - type: run_timeout            # 任务执行超时告警
+        count: 20                    # 在一个统计周期内，如果执行超时次数达到 count，则触发报警；默认值=10
+        period: 30                   # 报警统计周期（单位：s），默认值=120
+        silencePeriod: 30            # 报警静默时间（单位：s），0表示不静默；默认值=120
+
+      - type: queue_timeout          # 任务排队超时告警
+        count: 5                     # 在一个统计周期内，如果排队超时次数达到 count，则触发报警；默认值=10
+        period: 30                   # 报警统计周期（单位：s），默认值=120
+        silencePeriod: 0             # 报警静默时间（单位：s），0表示不静默；默认值=120
+  
+  # 线程池配置      
+  executors:                               # 动态线程池配置，都有默认值，采用默认值的可以不配置该项，减少配置量
+    - threadPoolName: redisAsyncExecutor         # 线程池名称，必填
+      threadPoolAliasName: 通用线程池        # 线程池别名，可选
+      executorType: common                 # 线程池类型 common、eager、ordered、scheduled、priority，默认 common
+      corePoolSize: 6                      # 核心线程数，默认1
+      maximumPoolSize: 8                   # 最大线程数，默认cpu核数
+      queueCapacity: 2000                  # 队列容量，默认1024
+      queueType: VariableLinkedBlockingQueue         # 任务队列，查看源码QueueTypeEnum枚举类，默认VariableLinkedBlockingQueue
+      rejectedHandlerType: CallerRunsPolicy          # 拒绝策略，查看RejectedTypeEnum枚举类，默认AbortPolicy
+      keepAliveTime: 60                              # 空闲线程等待超时时间，默认60
+      threadNamePrefix: test                         # 线程名前缀，默认dtp
+      allowCoreThreadTimeOut: false                  # 是否允许核心线程池超时，默认false
+      waitForTasksToCompleteOnShutdown: true         # 参考spring线程池设计，优雅关闭线程池，默认true
+      awaitTerminationSeconds: 5                     # 优雅关闭线程池时，阻塞等待线程池中任务执行时间，默认3，单位（s）
+      preStartAllCoreThreads: false                  # 是否预热所有核心线程，默认false
+      runTimeout: 2000                                # 任务执行超时阈值，单位（ms），默认0（不统计）
+      queueTimeout: 1000                              # 任务在队列等待超时阈值，单位（ms），默认0（不统计）
+      tryInterrupt: false                            # 执行超时后是否中断线程，默认false
+      taskWrapperNames: ["ttl", "mdc"]               # 任务包装器名称，继承TaskWrapper接口
+      notifyEnabled: true                            # 是否开启报警，默认true
+      platformIds: [4]                             # 报警平台id，不配置默认拿上层platforms配置的所有平台
+
+    - threadPoolName: redisListenerExecutor         # 线程池名称，必填
+      threadPoolAliasName: 日志线程池        # 线程池别名，可选
+      executorType: common                 # 线程池类型 common、eager、ordered、scheduled、priority，默认 common
+      corePoolSize: 6                      # 核心线程数，默认1
+      maximumPoolSize: 8                   # 最大线程数，默认cpu核数
+      queueCapacity: 2000                  # 队列容量，默认1024
+      queueType: VariableLinkedBlockingQueue         # 任务队列，查看源码QueueTypeEnum枚举类，默认VariableLinkedBlockingQueue
+      rejectedHandlerType: CallerRunsPolicy          # 拒绝策略，查看RejectedTypeEnum枚举类，默认AbortPolicy
+      keepAliveTime: 60                              # 空闲线程等待超时时间，默认60
+      threadNamePrefix: test                         # 线程名前缀，默认dtp
+      allowCoreThreadTimeOut: false                  # 是否允许核心线程池超时，默认false
+      waitForTasksToCompleteOnShutdown: true         # 参考spring线程池设计，优雅关闭线程池，默认true
+      awaitTerminationSeconds: 5                     # 优雅关闭线程池时，阻塞等待线程池中任务执行时间，默认3，单位（s）
+      preStartAllCoreThreads: false                  # 是否预热所有核心线程，默认false
+      runTimeout: 200                                # 任务执行超时阈值，单位（ms），默认0（不统计）
+      queueTimeout: 100                              # 任务在队列等待超时阈值，单位（ms），默认0（不统计）
+      tryInterrupt: false                            # 执行超时后是否中断线程，默认false
+      taskWrapperNames: ["ttl", "mdc"]               # 任务包装器名称，继承TaskWrapper接口
+      notifyEnabled: true                            # 是否开启报警，默认true
+      platformIds: [4]                             # 报警平台id，不配置默认拿上层platforms配置的所有平台
+
+
+
+

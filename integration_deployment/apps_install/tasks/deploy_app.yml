@@ -1,0 +1,279 @@
+---
+- name: 定义应用与镜像的映射关系（控制机本地处理）
+  set_fact:
+    app_image_mapping:
+      # 中间件应用
+      nginx:
+        image_prefix: "nginx"
+        version_var: "DEFAULT_VERSION"
+      keepalived:
+        image_prefix: "osixia/keepalived"
+        version_var: "DEFAULT_VERSION"
+      mysql-master:
+        image_prefix: "mysql"
+        version_var: "DEFAULT_VERSION"
+      redis-master:
+        image_prefix: "redis"
+        version_var: "DEFAULT_VERSION"
+      redis-node:
+        image_prefix: "redis"
+        version_var: "DEFAULT_VERSION"
+      nacos-master:
+        image_prefix: "nacos/nacos-server"
+        version_var: "DEFAULT_VERSION"
+      nacos-node:
+        image_prefix: "nacos/nacos-server"
+        version_var: "DEFAULT_VERSION"
+      
+      # 微服务应用
+      unified-login-core:
+        image_prefix: "k8s-t0.tencentcloudcr.com/aits/aits-prod/unified-login-core"
+        version_var: "STAND_ULC_BUILD_NUMBER"
+      data-intergration-os:
+        image_prefix: "k8s-t0.tencentcloudcr.com/aits/aits-prod/data-intergration-os"
+        version_var: "STAND_DIO_BUILD_NUMBER"
+      micro-ccu-20999:
+        image_prefix: "k8s-t0.tencentcloudcr.com/aits/aits-prod/micro-ccu-20999"
+        version_var: "STAND_MCCU20999_BUILD_NUMBER"
+      micro-log-service:
+        image_prefix: "k8s-t0.tencentcloudcr.com/aits/aits-prod/micro-log-service"
+        version_var: "STAND_MLS_BUILD_NUMBER"
+      micro-point-adapter:
+        image_prefix: "k8s-t0.tencentcloudcr.com/aits/aits-prod/micro-point-adapter"
+        version_var: "STAND_MPA_BUILD_NUMBER"
+      micro-standard-sophon:
+        image_prefix: "k8s-t0.tencentcloudcr.com/aits/aits-prod/micro-standard-sophon"
+        version_var: "STAND_MSS_BUILD_NUMBER"
+      micro-trunk-line:
+        image_prefix: "k8s-t0.tencentcloudcr.com/aits/aits-prod/micro-trunk-line"
+        version_var: "STAND_MTL_BUILD_NUMBER"
+      micro-yoco-service:
+        image_prefix: "k8s-t0.tencentcloudcr.com/aits/aits-prod/micro-yoco-service"
+        version_var: "STAND_MYS_BUILD_NUMBER"
+      scopt-line-control:
+        image_prefix: "k8s-t0.tencentcloudcr.com/aits/aits-prod/scopt-line-control"
+        version_var: "SCOPT_SLC_BUILD_NUMBER"
+      scopt-line-day-plan:
+        image_prefix: "k8s-t0.tencentcloudcr.com/aits/tencent-cloud/scopt-line-day-plan"
+        version_var: "SCOPT_SLD_BUILD_NUMBER"
+      scopt-node-control:
+        image_prefix: "k8s-t0.tencentcloudcr.com/aits/aits-prod/scopt-node-control"
+        version_var: "SCOPT_SNC_BUILD_NUMBER"
+      scopt-static-node:
+        image_prefix: "k8s-t0.tencentcloudcr.com/aits/tencent-cloud/scopt-static-node"
+        version_var: "SCOPT_SSN_BUILD_NUMBER"
+      tbd-gateway:
+        image_prefix: "k8s-t0.tencentcloudcr.com/aits/aits-prod/tbd-gateway"
+        version_var: "STAND_TG_BUILD_NUMBER"
+
+- name: 校验应用是否在映射关系中
+  fail:
+    msg: "应用 {{ current_app }} 未配置映射关系，请检查tasks/deploy_app.yml中的app_image_mapping定义"
+  when: current_app not in app_image_mapping
+
+- name: 获取当前应用的镜像前缀和版本变量
+  set_fact:
+    current_image_prefix: "{{ app_image_mapping[current_app]['image_prefix'] }}"
+    current_version_var: "{{ app_image_mapping[current_app]['version_var'] }}"
+
+- name: 从ini中读取应用版本号（控制机本地处理）
+  set_fact:
+    current_version: "{{ vars[current_version_var] | default('latest') | regex_replace('#.*$', '') | trim | regex_replace('\\s+', '') | regex_replace('[^a-zA-Z0-9.-]', '') | regex_replace('\\n', '') }}"
+
+- name: 校验版本号是否有效
+  fail:
+    msg: "应用 {{ current_app }} 的版本变量 {{ current_version_var }} 未在ini中定义"
+  when: current_version == ''
+
+- name: 生成tar包文件名（控制机本地处理）
+  set_fact:
+    tar_filename: "{{ (current_image_prefix + ':' + current_version) | replace('/', '-') | replace(':', '-') | regex_replace('\n', '') }}.tar"
+    full_image_name: "{{ current_image_prefix }}:{{ current_version }}"
+
+# 所有应用都从本地tar包加载镜像
+- name: 设置为非公共镜像模式
+  set_fact:
+    is_public_image: false
+
+- name: 检查控制机tar包是否存在（本地处理）
+  stat:
+    path: "{{ playbook_dir }}/apps_package/{{ tar_filename }}"
+  delegate_to: localhost
+  register: tar_file_check
+
+# 已在前面统一检查tar包，此处跳过
+
+- name: 检查tar包是否存在，不存在则记录错误但不终止部署
+  block:
+    - name: 记录tar包不存在的错误信息
+      debug:
+        msg: "警告：镜像包不存在，跳过此应用部署：{{ playbook_dir }}/apps_package/{{ tar_filename }}"
+      when: not tar_file_check.stat.exists
+      
+    # 针对unified-login-core应用，尝试使用config-center的tar包作为备选
+    - name: 对于unified-login-core，检查是否存在config-center的tar包
+      stat:
+        path: "{{ playbook_dir }}/apps_package/{{ (current_image_prefix + ':' + current_version) | replace('unified-login-core', 'config-center') | replace('/', '-') | replace(':', '-') }}.tar"
+      delegate_to: localhost
+      register: config_center_tar_check
+      when: not tar_file_check.stat.exists and current_app == 'unified-login-core'
+    
+    - name: 如果存在config-center的tar包，创建符号链接
+      command:
+        cmd: "ln -sf {{ (current_image_prefix + ':' + current_version) | replace('unified-login-core', 'config-center') | replace('/', '-') | replace(':', '-') }}.tar {{ tar_filename }}"
+        chdir: "{{ playbook_dir }}/apps_package"
+      delegate_to: localhost
+      when: not tar_file_check.stat.exists and current_app == 'unified-login-core' and config_center_tar_check.stat.exists
+    
+    - name: 更新tar_file_check状态，表示文件现在存在
+      set_fact:
+        tar_file_check:
+          stat:
+            exists: true
+      when: not tar_file_check.stat.exists and current_app == 'unified-login-core' and config_center_tar_check.stat.exists
+      
+    - name: 设置应用跳过标记
+      set_fact:
+        skip_this_app: true
+      when: not tar_file_check.stat.exists
+  when: not tar_file_check.stat.exists
+  
+- name: 初始化跳过标记（当tar包存在时）
+  set_fact:
+    skip_this_app: false
+  when: tar_file_check.stat.exists
+
+# 所有应用都通过scp传输tar包
+- name: 通过scp将tar包传输到目标服务器/tmp目录
+  local_action:
+    module: command
+    cmd: >-
+      scp {{ playbook_dir }}/apps_package/{{ tar_filename }} 
+      {{ ansible_user }}@{{ ansible_host }}:/tmp/{{ tar_filename }}
+  register: scp_result
+  failed_when: scp_result.rc != 0
+  when: not skip_this_app
+
+# 删除从Docker Hub拉取镜像的步骤，所有镜像都从本地加载
+
+# 所有应用都加载本地tar包
+- name: 在目标服务器加载镜像（raw命令）
+  raw: "docker load -i /tmp/{{ tar_filename }}"
+  register: load_result
+  failed_when: "'Error' in load_result.stdout or load_result.rc != 0"
+  when: not skip_this_app
+
+# 清理所有应用的临时tar包
+- name: 清理目标服务器临时tar包（raw命令）
+  raw: "rm -f /tmp/{{ tar_filename }}"
+  register: rm_result
+  failed_when: rm_result.rc != 0
+  when: not skip_this_app
+
+- name: 创建应用部署目录
+  raw: "mkdir -p /data/apps_compose/{{ current_app }}"
+  register: mkdir_result
+  failed_when: mkdir_result.rc != 0
+  when: not skip_this_app
+
+- name: 检查应用特定的docker-compose模板是否存在
+  stat:
+    path: "{{ playbook_dir }}/apps/{{ current_app }}/docker-compose.yaml.j2"
+  delegate_to: localhost
+  register: compose_template_check
+  when: not skip_this_app
+
+- name: 使用应用特定的docker-compose模板（如果存在）
+  template:
+    src: "apps/{{ current_app }}/docker-compose.yaml.j2"
+    dest: "/data/apps_compose/{{ current_app }}/docker-compose.yaml"
+    mode: '0644'
+  vars:
+    STAND_TG_BUILD_NUMBER: "{{ current_version if current_app == 'tbd-gateway' else vars['STAND_TG_BUILD_NUMBER'] | default('latest') }}"
+    STAND_ULC_BUILD_NUMBER: "{{ current_version if current_app == 'unified-login-core' else vars['STAND_ULC_BUILD_NUMBER'] | default('latest') }}"
+    STAND_DIO_BUILD_NUMBER: "{{ current_version if current_app == 'data-intergration-os' else vars['STAND_DIO_BUILD_NUMBER'] | default('latest') }}"
+    STAND_MCCU20999_BUILD_NUMBER: "{{ current_version if current_app == 'micro-ccu-20999' else vars['STAND_MCCU20999_BUILD_NUMBER'] | default('latest') }}"
+    STAND_MLS_BUILD_NUMBER: "{{ current_version if current_app == 'micro-log-service' else vars['STAND_MLS_BUILD_NUMBER'] | default('latest') }}"
+    STAND_MPA_BUILD_NUMBER: "{{ current_version if current_app == 'micro-point-adapter' else vars['STAND_MPA_BUILD_NUMBER'] | default('latest') }}"
+    STAND_MSS_BUILD_NUMBER: "{{ current_version if current_app == 'micro-standard-sophon' else vars['STAND_MSS_BUILD_NUMBER'] | default('latest') }}"
+    STAND_MTL_BUILD_NUMBER: "{{ current_version if current_app == 'micro-trunk-line' else vars['STAND_MTL_BUILD_NUMBER'] | default('latest') }}"
+    STAND_MYS_BUILD_NUMBER: "{{ current_version if current_app == 'micro-yoco-service' else vars['STAND_MYS_BUILD_NUMBER'] | default('latest') }}"
+    SCOPT_SLC_BUILD_NUMBER: "{{ current_version if current_app == 'scopt-line-control' else vars['SCOPT_SLC_BUILD_NUMBER'] | default('latest') }}"
+    SCOPT_SLD_BUILD_NUMBER: "{{ current_version if current_app == 'scopt-line-day-plan' else vars['SCOPT_SLD_BUILD_NUMBER'] | default('latest') }}"
+    SCOPT_SNC_BUILD_NUMBER: "{{ current_version if current_app == 'scopt-node-control' else vars['SCOPT_SNC_BUILD_NUMBER'] | default('latest') }}"
+    SCOPT_SSN_BUILD_NUMBER: "{{ current_version if current_app == 'scopt-static-node' else vars['SCOPT_SSN_BUILD_NUMBER'] | default('latest') }}"
+    log_dir: "/data/logs"
+  register: create_compose_with_template_result
+  failed_when: create_compose_with_template_result.failed
+  when: not skip_this_app and compose_template_check.stat.exists
+
+- name: 如果没有应用特定模板，使用通用配置（但保持应用名称）
+  raw: |
+    cat > /data/apps_compose/{{ current_app }}/docker-compose.yaml << EOF
+    version: '3.8'
+    services:
+      {{ current_app }}:
+        container_name: {{ current_app }}
+        image: {{ current_image_prefix }}:{{ current_version }}
+        environment:
+          - TZ=Asia/Shanghai
+          - SW_LOGGING_DIR=/data/logs
+        # 注意：此处应根据应用实际需求修改端口映射
+        ports:
+          - "{{ app_ports[current_app] | default('10001') }}:{{ app_ports[current_app] | default('10001') }}"
+        volumes:
+          - /data/logs:/data/logs
+          - /etc/localtime:/etc/localtime
+        restart: unless-stopped
+    EOF
+  vars:
+    # 应用端口映射表，可根据实际需求扩展
+    app_ports:
+      tbd-gateway: "10001"
+      unified-login-core: "8888"
+      micro-log-service: "9088"
+      # 可添加更多应用的端口映射
+  register: create_compose_generic_result
+  failed_when: create_compose_generic_result.rc != 0
+  when: not skip_this_app and not compose_template_check.stat.exists
+
+- name: 设置文件权限
+  raw: "chmod 644 /data/apps_compose/{{ current_app }}/docker-compose.yaml"
+  register: chmod_result
+  failed_when: chmod_result.rc != 0
+  when: not skip_this_app
+
+- name: 确保全局配置文件目录存在
+  raw: "mkdir -p /etc/aits"
+  register: global_dir_result
+  failed_when: global_dir_result.rc != 0
+  when: not skip_this_app
+
+- name: 创建全局配置文件（包含必要的环境变量）
+  raw: |
+    cat > /etc/aits/global.env << 'EOF'
+    MYSQL_VIP={{ mysql_vip }}
+    NGINX_VIP={{ nginx_vip }}
+    REDIS_PASS={{ redis_pass }}
+    NACOS_USER={{ nacos_user }}
+    NACOS_PASS={{ nacos_pass }}
+    EOF
+  register: global_env_result
+  failed_when: global_env_result.rc != 0
+  when: not skip_this_app
+
+- name: 使用docker-compose启动应用
+  raw: "cd /data/apps_compose/{{ current_app }} && docker-compose up -d"
+  register: compose_result
+  failed_when: compose_result.rc != 0
+  when: not skip_this_app
+
+- name: 显示容器操作结果
+  debug:
+    msg: "容器 {{ current_app }} 操作结果：{{ compose_result.stdout | trim }}"
+  when: not skip_this_app
+
+- name: 显示应用部署跳过信息
+  debug:
+    msg: "应用 {{ current_app }} 部署已跳过，原因：tar包不存在"
+  when: skip_this_app

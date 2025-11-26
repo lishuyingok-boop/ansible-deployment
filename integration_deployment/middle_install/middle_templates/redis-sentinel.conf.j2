@@ -1,0 +1,36 @@
+# Redis Sentinel 配置文件
+bind 0.0.0.0
+port 26379
+dir /tmp
+
+# 后台运行设置
+daemonize no
+pidfile /var/run/redis-sentinel.pid
+logfile ""
+loglevel notice
+
+# 监控主节点
+# 格式：sentinel monitor <主节点名称> <主节点IP> <主节点端口> <法定数量>
+sentinel monitor {{ redis_master_name }} {{ hostvars[groups['install_redis_master'][0]]['ansible_host'] }} 6379 2
+
+# 主节点密码
+sentinel auth-pass {{ redis_master_name }} {{ redis_pass }}
+
+# 主节点失效判定时间（毫秒）
+sentinel down-after-milliseconds {{ redis_master_name }} 30000
+
+# 故障转移超时时间（毫秒）
+sentinel failover-timeout {{ redis_master_name }} 180000
+
+# 并行同步数量
+sentinel parallel-syncs {{ redis_master_name }} 1
+
+# 通知脚本（可选）
+# sentinel notification-script {{ redis_master_name }} /var/redis/notify.sh
+# sentinel client-reconfig-script {{ redis_master_name }} /var/redis/reconfig.sh
+
+# 禁用保护模式
+protected-mode no
+
+# 设置哨兵ID（将在启动时自动生成）
+# sentinel myid <id>

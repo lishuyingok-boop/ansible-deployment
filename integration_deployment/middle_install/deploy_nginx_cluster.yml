@@ -1,0 +1,145 @@
+---
+- name: 部署Nginx集群
+  hosts: install_middleware_servers
+  become: yes
+  gather_facts: yes
+
+  vars:
+    nginx_data_dir: /data/apps/nginx
+    nginx_conf_dir: /data/apps/nginx/conf
+    nginx_log_dir: /data/apps/nginx/logs
+    nginx_html_dir: /data/apps/nginx/html
+
+  tasks:
+    - name: 检查是否有nginx相关配置
+      debug:
+        msg: "此节点将部署Nginx"
+      when: "'nginx' in appsel"
+
+    - name: 创建Nginx数据目录
+      file:
+        path: "{{ nginx_data_dir }}"
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+      when: "'nginx' in appsel"
+
+    - name: 创建Nginx配置目录
+      file:
+        path: "{{ nginx_conf_dir }}"
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+      when: "'nginx' in appsel"
+
+    - name: 创建Nginx日志目录
+      file:
+        path: "{{ nginx_log_dir }}"
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+      when: "'nginx' in appsel"
+
+    - name: 创建Nginx静态文件目录
+      file:
+        path: "{{ nginx_html_dir }}"
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+      when: "'nginx' in appsel"
+
+    - name: 创建Nginx默认页面
+      template:
+        src: "{{ playbook_dir }}/middle_templates/nginx-index.html.j2"
+        dest: "{{ nginx_html_dir }}/index.html"
+        mode: '0644'
+      when: "'nginx' in appsel"
+
+    - name: 创建Nginx错误页面
+      template:
+        src: "{{ playbook_dir }}/middle_templates/nginx-404.html.j2"
+        dest: "{{ nginx_html_dir }}/404.html"
+        mode: '0644'
+      when: "'nginx' in appsel"
+
+    - name: 创建Nginx 50x错误页面
+      template:
+        src: "{{ playbook_dir }}/middle_templates/nginx-50x.html.j2"
+        dest: "{{ nginx_html_dir }}/50x.html"
+        mode: '0644'
+      when: "'nginx' in appsel"
+
+    - name: 复制Nginx默认配置文件
+      template:
+        src: "{{ playbook_dir }}/middle_templates/nginx-default.conf.j2"
+        dest: "{{ nginx_conf_dir }}/default.conf"
+        mode: '0644'
+      when: "'nginx' in appsel"
+
+    - name: 复制Nginx健康检查脚本
+      template:
+        src: "{{ playbook_dir }}/middle_templates/check_nginx.sh"
+        dest: "{{ nginx_data_dir }}/check_nginx.sh"
+        mode: '0755'
+      when: "'nginx' in appsel"
+
+    - name: 创建Nginx docker-compose文件
+      template:
+        src: "{{ playbook_dir }}/middle_templates/docker-compose-nginx.yml.j2"
+        dest: "{{ nginx_data_dir }}/docker-compose.yml"
+        mode: '0644'
+      when: "'nginx' in appsel"
+
+    - name: 将Nginx镜像文件复制到客户端
+      copy:
+        src: "{{ playbook_dir }}/middle_package/k8s-t0.tencentcloudcr.com-k8s-nginx-1.26.tar"
+        dest: "/tmp/k8s-t0.tencentcloudcr.com-k8s-nginx-1.26.tar"
+        mode: '0644'
+      when: "'nginx' in appsel"
+
+    - name: 加载Nginx镜像（客户端执行）
+      shell: "docker load -i /tmp/k8s-t0.tencentcloudcr.com-k8s-nginx-1.26.tar || echo '镜像已存在或加载失败'"
+      when: "'nginx' in appsel"
+
+    - name: 启动Nginx容器
+      command:
+        cmd: docker-compose up -d
+        chdir: "{{ nginx_data_dir }}"
+      when: "'nginx' in appsel"
+
+    - name: 等待Nginx服务启动
+      wait_for:
+        port: 80
+        delay: 5
+        timeout: 60
+      when: "'nginx' in appsel"
+
+    - name: 确保Nginx服务完全就绪
+      shell:
+        cmd: |
+          for i in {1..5}; do
+            curl -s -o /dev/null -w "%{http_code}" http://localhost:80 | grep -q "200" && break
+            echo "等待Nginx服务就绪..."
+            sleep 3
+          done
+      when: "'nginx' in appsel"
+      register: nginx_ready
+      retries: 3
+      delay: 5
+      until: nginx_ready.rc == 0
+
+    - name: 测试Nginx服务
+      uri:
+        url: http://localhost:80
+        return_content: yes
+      register: nginx_test
+      when: "'nginx' in appsel"
+
+    - name: 输出Nginx测试结果
+      debug:
+        msg: "Nginx部署成功，服务正常运行"
+      when: "'nginx' in appsel"

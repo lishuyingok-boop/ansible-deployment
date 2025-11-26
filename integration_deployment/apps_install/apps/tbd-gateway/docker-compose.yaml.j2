@@ -1,0 +1,14 @@
+version: '3.8'
+services:
+  tbd-gateway:
+    container_name: tbd-gateway
+    image: k8s-t0.tencentcloudcr.com/aits/aits-prod/tbd-gateway:{{ STAND_TG_BUILD_NUMBER }}
+    environment:
+      - TZ=Asia/Shanghai
+      - SW_LOGGING_DIR={{ log_dir | default('/data/logs') }}
+    ports:
+      - "10001:10001"
+    volumes:
+      - {{ log_dir | default('/data/logs') }}:/data/logs
+      - /etc/localtime:/etc/localtime
+    restart: unless-stopped
